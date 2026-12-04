@@ -1,6 +1,10 @@
-import { addDueReminders, chapter, members, self, store } from './data.js';
+import { addDueReminders, chapter, store } from './data.js';
+import { conversationKey, isAdmin, memberGroups, officeName, offices } from './members.js';
+import { attireOptions, calendarDate, calendarKey, chapterInput, chapterInstant, chapterTimeZone, eventsWithMeetings, locations, scheduledEvent } from './schedule.js';
 
 const paths = {
+  users: '<circle cx="9" cy="8" r="3"/><path d="M3 20v-2a4 4 0 0 1 4-4h4a4 4 0 0 1 4 4v2M16 5a3 3 0 0 1 0 6m5 9v-2a4 4 0 0 0-3-4"/>',
+  shirt: '<path d="M8 4 3 7l2 5 3-1v9h8v-9l3 1 2-5-5-3a4 4 0 0 1-8 0Z"/>',
   home: '<path d="m3 10 9-7 9 7v9a2 2 0 0 1-2 2h-4v-7H9v7H5a2 2 0 0 1-2-2z"/>',
   calendar: '<rect x="3" y="5" width="18" height="16" rx="3"/><path d="M16 3v4M8 3v4M3 10h18m-13 5h2m4 0h2m-8 3h2"/>',
   message: '<path d="M20.5 11.5a8.5 8.5 0 0 1-8.5 8.5 9 9 0 0 1-3.7-.8L4 20l.9-3.8a8.5 8.5 0 1 1 15.6-4.7Z"/><path d="M8.5 11.5h7"/>',
@@ -22,7 +26,8 @@ const paths = {
 const icon = (name, size = 20) => `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${paths[name]}</svg>`;
 const safe = (value) => String(value ?? '').replace(/[&<>"']/g, (character) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[character]);
 const format = (value, options) => new Intl.DateTimeFormat('en-US', options).format(new Date(value));
-const clock = (date) => format(date, { hour: 'numeric', minute: '2-digit' });
+const eventFormat = (date, options) => format(date, { ...options, timeZone: chapterTimeZone });
+const clock = (date, timeZone) => format(date, { hour: 'numeric', minute: '2-digit', timeZone });
 const shortDate = (date) => format(date, { weekday: 'short', month: 'short', day: 'numeric' });
 const longDate = (date) => format(date, { weekday: 'long', month: 'long', day: 'numeric' });
 const monthName = (date) => format(date, { month: 'long', year: 'numeric' });
@@ -32,10 +37,9 @@ const toast = document.querySelector('#toast');
 
 let data = store.read();
 let view = route();
-let month = new Date();
-month = new Date(month.getFullYear(), month.getMonth(), 1);
-let selectedDay = new Date();
-let activeContact = members[0].id;
+let selectedDay = calendarDate();
+let month = new Date(selectedDay.getFullYear(), selectedDay.getMonth(), 1);
+let activeContact = contacts()[0].id;
 let mobileConversation = false;
 let postFilter = 'all';
 let openComments = new Set();
@@ -44,11 +48,36 @@ let toastTimer;
 
 function route() {
   const section = location.hash.slice(1);
-  return ['calendar', 'messages', 'notifications'].includes(section) ? section : 'home';
+  return ['calendar', 'messages', 'members', 'notifications'].includes(section) ? section : 'home';
 }
 
 function member(id) {
-  return [self, chapter, ...members].find((person) => person.id === id) ?? chapter;
+  return data.members.find((person) => person.id === id) ?? chapter;
+}
+
+function currentMember() {
+  return member(data.memberId);
+}
+
+function contacts() {
+  return data.members.filter((person) => person.id !== data.memberId);
+}
+
+function threadKey(contact) {
+  return conversationKey(data.memberId, contact);
+}
+
+function reminders() {
+  return data.notifications.filter((notice) => notice.memberId === data.memberId);
+}
+
+function attendance(event) {
+  return event.attendees.includes(data.memberId);
+}
+
+function eventById(id) {
+  if (!id) return undefined;
+  return data.events.find((event) => event.id === id) ?? scheduledEvent(id);
 }
 
 function avatar(person, size = '') {
@@ -66,22 +95,21 @@ function relativeTime(value) {
   return shortDate(value);
 }
 
-function dateKey(value) {
-  const date = new Date(value);
-  return [date.getFullYear(), String(date.getMonth() + 1).padStart(2, '0'), String(date.getDate()).padStart(2, '0')].join('-');
-}
-
 function eventSpan(event) {
-  const currentYear = new Date().getFullYear();
-  const year = [event.start, event.end].some((date) => new Date(date).getFullYear() !== currentYear) ? 'numeric' : undefined;
-  const dateLabel = (value) => format(value, { weekday: 'short', month: 'short', day: 'numeric', year });
-  return dateKey(event.start) === dateKey(event.end)
-    ? `${dateLabel(event.start)} · ${clock(event.start)}–${clock(event.end)}`
-    : `${dateLabel(event.start)}, ${clock(event.start)} – ${dateLabel(event.end)}, ${clock(event.end)}`;
+  const currentYear = calendarDate().getFullYear();
+  const year = [event.start, event.end].some((date) => calendarDate(date).getFullYear() !== currentYear) ? 'numeric' : undefined;
+  const dateLabel = (value) => eventFormat(value, { weekday: 'short', month: 'short', day: 'numeric', year });
+  const time = (value) => clock(value, chapterTimeZone);
+  return calendarKey(calendarDate(event.start)) === calendarKey(calendarDate(event.end))
+    ? `${dateLabel(event.start)} · ${time(event.start)}–${time(event.end)} ET`
+    : `${dateLabel(event.start)}, ${time(event.start)} – ${dateLabel(event.end)}, ${time(event.end)} ET`;
 }
 
 function upcoming() {
-  return data.events.filter((event) => new Date(event.end) > new Date()).sort(byStart);
+  const now = new Date();
+  const today = calendarDate(now);
+  const months = Array.from({ length: 3 }, (_, offset) => new Date(today.getFullYear(), today.getMonth() + offset, 1));
+  return eventsWithMeetings(data.events, months).filter((event) => new Date(event.end) > now).sort(byStart);
 }
 
 function byStart(first, second) {
@@ -89,15 +117,16 @@ function byStart(first, second) {
 }
 
 function nav() {
-  const items = [['home', 'Home', 'home'], ['calendar', 'Calendar', 'calendar'], ['messages', 'Messages', 'message'], ['notifications', 'Notifications', 'bell']];
-  const unread = data.notifications.filter((notice) => !notice.read).length;
+  const items = [['home', 'Home', 'home'], ['calendar', 'Calendar', 'calendar'], ['messages', 'Messages', 'message'], ['members', 'Members', 'users'], ['notifications', 'Notifications', 'bell']];
+  const unread = reminders().filter((notice) => !notice.read).length;
   return items.map(([id, label, glyph]) => `<a href="#${id}" class="nav-link ${view === id ? 'active' : ''}" ${view === id ? 'aria-current="page"' : ''} title="${label}">${icon(glyph, 21)}<span>${label}</span>${id === 'notifications' && unread ? `<small class="nav-count">${unread}</small>` : ''}</a>`).join('');
 }
 
 function render() {
-  const titles = { home: 'Chapter Hub', calendar: 'Calendar', messages: 'Messages', notifications: 'Notifications' };
-  const content = { home: homePage, calendar: calendarPage, messages: messagesPage, notifications: notificationsPage };
-  const unread = data.notifications.some((notice) => !notice.read);
+  const titles = { home: 'Chapter Hub', calendar: 'Calendar', messages: 'Messages', members: 'Members', notifications: 'Notifications' };
+  const content = { home: homePage, calendar: calendarPage, messages: messagesPage, members: membersPage, notifications: notificationsPage };
+  const unread = reminders().some((notice) => !notice.read);
+  const profile = currentMember();
   app.innerHTML = `
     <aside class="sidebar">
       <a class="brand" href="#home" aria-label="Middleboro DeMolay home">
@@ -107,7 +136,7 @@ function render() {
       <nav aria-label="Main navigation">${nav()}</nav>
       <div class="sidebar-bottom">
         <div class="local-status"><span></span> Local prototype</div>
-        <div class="profile">${avatar(self)}<span><strong>${self.name}</strong><small>Demo member</small></span></div>
+        <button class="profile" data-action="profile" aria-label="Open your profile">${avatar(profile)}<span><strong>${safe(profile.name)}</strong><small>${officeName(profile) ?? profile.group}</small></span>${icon('down', 14)}</button>
       </div>
     </aside>
     <div class="workspace">
@@ -115,7 +144,7 @@ function render() {
         <div class="topbar-inner">
           <a href="#home" class="mobile-brand" aria-label="Middleboro DeMolay home"><img src="./assets/chapter-mark.webp" alt=""></a>
           <span class="top-title">${titles[view]}</span>
-          <div class="top-actions"><time>${longDate(new Date())}</time><a class="icon-button top-bell" href="#notifications" aria-label="Notifications${unread ? ', unread reminders' : ''}">${icon('bell', 19)}${unread ? '<i></i>' : ''}</a></div>
+          <div class="top-actions"><time>${longDate(calendarDate())}</time><a class="icon-button top-bell" href="#notifications" aria-label="Notifications${unread ? ', unread reminders' : ''}">${icon('bell', 19)}${unread ? '<i></i>' : ''}</a><button class="mobile-profile" data-action="profile" aria-label="Open your profile">${avatar(profile)}</button></div>
         </div>
       </header>
       <main class="page" id="main">${content[view]()}</main>
@@ -134,7 +163,7 @@ function homePage() {
     <section class="hero" aria-labelledby="home-title">
       <div class="hero-content">
         <div class="location-label"><span></span> MIDDLEBORO, MASSACHUSETTS</div>
-        <h1 id="home-title">Welcome back,<br><em>Middleboro.</em></h1>
+        <h1 id="home-title">Welcome back,<br><em>${safe(currentMember().name.split(/\s+/)[0])}.</em></h1>
         <p>Stay connected with your DeMolay chapter.</p>
         <div class="hero-actions">
           <button class="button primary" data-action="new-post">${icon('plus', 19)} New Post</button>
@@ -164,20 +193,22 @@ function homePage() {
 function postCard(post) {
   const author = member(post.author);
   const expanded = openComments.has(post.id);
+  const liked = post.likedBy.includes(data.memberId);
+  const likeCount = post.likes + post.likedBy.length;
   return `
     <article class="surface post">
       <header class="post-header">
         ${avatar(author)}
-        <div class="byline"><strong>${author.name}</strong><time datetime="${post.created}">${relativeTime(post.created)}</time></div>
+        <div class="byline"><strong>${safe(author.name)}</strong><time datetime="${post.created}">${relativeTime(post.created)}</time></div>
         ${post.pinned ? `<span class="pinned">${icon('pin', 13)} Pinned</span>` : ''}
       </header>
       <div class="post-content">${post.title ? `<h3>${safe(post.title)}</h3>` : ''}<p>${safe(post.body)}</p></div>
       <footer class="post-actions">
-        <button class="reaction ${post.liked ? 'liked' : ''}" data-action="like" data-id="${post.id}" aria-pressed="${post.liked}" aria-label="Like, ${post.likes} likes">${icon('heart', 18)} ${post.likes}</button>
+        <button class="reaction ${liked ? 'liked' : ''}" data-action="like" data-id="${post.id}" aria-pressed="${liked}" aria-label="Like, ${likeCount} likes">${icon('heart', 18)} ${likeCount}</button>
         <button class="reaction" data-action="comments" data-id="${post.id}" aria-expanded="${expanded}">${icon('message', 18)} ${post.comments.length} <span>${post.comments.length === 1 ? 'comment' : 'comments'}</span></button>
       </footer>
       ${expanded ? `<div class="comments">
-        ${post.comments.map((comment) => `<div class="comment">${avatar(member(comment.author), 'small')}<div><strong>${member(comment.author).name}</strong><p>${safe(comment.body)}</p></div></div>`).join('')}
+        ${post.comments.map((comment) => `<div class="comment">${avatar(member(comment.author), 'small')}<div><strong>${safe(member(comment.author).name)}</strong><p>${safe(comment.body)}</p></div></div>`).join('')}
         <form class="comment-form" data-form="comment" data-id="${post.id}"><input name="body" aria-label="Comment" placeholder="Write a comment…" maxlength="500" required><button class="button primary send-button" aria-label="Send comment">${icon('send')}</button></form>
       </div>` : ''}
     </article>`;
@@ -185,30 +216,35 @@ function postCard(post) {
 
 function eventRow(event) {
   return `<button class="event-row" data-action="event" data-id="${event.id}">
-    <span class="date-tile"><small>${format(event.start, { month: 'short' })}</small><strong>${format(event.start, { day: 'numeric' })}</strong></span>
-    <span class="event-summary"><strong>${safe(event.title)}</strong><small>${format(event.start, { weekday: 'short' })} · ${clock(event.start)}${event.location ? ` · ${safe(event.location)}` : ''}</small></span>
-    ${event.going ? `<span class="going-indicator" title="Going">${icon('check', 17)}</span>` : icon('chevron', 17)}
+    <span class="date-tile"><small>${eventFormat(event.start, { month: 'short' })}</small><strong>${eventFormat(event.start, { day: 'numeric' })}</strong></span>
+    <span class="event-summary"><strong>${safe(event.title)}</strong><small>${eventFormat(event.start, { weekday: 'short' })} · ${clock(event.start, chapterTimeZone)}${event.location ? ` · ${safe(event.location)}` : ''}</small></span>
+    ${attendance(event) ? `<span class="going-indicator" title="Going">${icon('check', 17)}</span>` : icon('chevron', 17)}
   </button>`;
 }
 
-function eventsOn(day) {
-  const start = new Date(day.getFullYear(), day.getMonth(), day.getDate());
-  const end = new Date(day.getFullYear(), day.getMonth(), day.getDate() + 1);
-  return data.events.filter((event) => new Date(event.start) < end && new Date(event.end) > start).sort(byStart);
+function eventsOn(day, events) {
+  const tomorrow = new Date(day.getFullYear(), day.getMonth(), day.getDate() + 1);
+  const start = chapterInstant(calendarKey(day) + 'T00:00');
+  const end = chapterInstant(calendarKey(tomorrow) + 'T00:00');
+  return events.filter((event) => new Date(event.start) < end && new Date(event.end) > start);
 }
 
 function calendarPage() {
   const first = new Date(month.getFullYear(), month.getMonth(), 1);
   const count = new Date(month.getFullYear(), month.getMonth() + 1, 0).getDate();
-  const selected = eventsOn(selectedDay);
+  const visibleMonths = [-1, 0, 1].map((offset) => new Date(month.getFullYear(), month.getMonth() + offset, 1));
+  const monthEvents = eventsWithMeetings(data.events, visibleMonths).sort(byStart);
+  const selected = eventsOn(selectedDay, monthEvents);
+  const selectedKey = calendarKey(selectedDay);
+  const today = calendarKey(calendarDate());
   const days = Array.from({ length: Math.ceil((count + first.getDay()) / 7) * 7 }, (_, index) => {
     const day = new Date(month.getFullYear(), month.getMonth(), index - first.getDay() + 1);
-    const date = dateKey(day);
-    const events = eventsOn(day);
-    return `<button class="calendar-day ${day.getMonth() !== month.getMonth() ? 'outside' : ''} ${date === dateKey(selectedDay) ? 'selected' : ''} ${date === dateKey(new Date()) ? 'today' : ''}" data-action="day" data-id="${date}" aria-label="${longDate(day)}${events.length ? `, ${events.length} ${events.length === 1 ? 'event' : 'events'}` : ''}" aria-pressed="${date === dateKey(selectedDay)}"><span>${day.getDate()}</span><span class="day-events">${events.slice(0, 2).map((event) => `<span>${safe(event.title)}</span>`).join('')}</span></button>`;
+    const date = calendarKey(day);
+    const events = eventsOn(day, monthEvents);
+    return `<button class="calendar-day ${day.getMonth() !== month.getMonth() ? 'outside' : ''} ${date === selectedKey ? 'selected' : ''} ${date === today ? 'today' : ''}" data-action="day" data-id="${date}" aria-label="${longDate(day)}${events.length ? `, ${events.length} ${events.length === 1 ? 'event' : 'events'}` : ''}" aria-pressed="${date === selectedKey}"><span>${day.getDate()}</span><span class="day-events">${events.slice(0, 2).map((event) => `<span>${safe(event.title)}</span>`).join('')}</span></button>`;
   }).join('');
   return `
-    <div class="page-heading"><div><h1>Calendar</h1><p>Chapter meetings, activities, and service events.</p></div><button class="button primary" data-action="new-event">${icon('plus', 19)} New Event</button></div>
+    <div class="page-heading"><div><h1>Calendar</h1><p>Chapter meetings, activities, and service events · Eastern Time</p></div>${isAdmin(currentMember()) ? `<button class="button primary" data-action="new-event">${icon('plus', 19)} New Event</button>` : ''}</div>
     <div class="calendar-layout">
       <section class="surface calendar-panel" aria-label="Monthly calendar">
         <div class="calendar-toolbar"><h2>${monthName(month)}</h2><div><button class="icon-button" data-action="prev-month" aria-label="Previous month">${icon('back', 18)}</button><button class="button secondary small-button" data-action="today">Today</button><button class="icon-button" data-action="next-month" aria-label="Next month">${icon('chevron', 18)}</button></div></div>
@@ -222,26 +258,26 @@ function calendarPage() {
 }
 
 function contactRow(person) {
-  const last = data.conversations[person.id]?.at(-1);
-  return `<button class="contact ${activeContact === person.id ? 'selected' : ''}" data-action="contact" data-id="${person.id}" data-name="${person.name.toLowerCase()}" aria-pressed="${activeContact === person.id}">
-    ${avatar(person)}<span class="contact-info"><strong>${person.name}</strong><small>${last ? safe(last.body) : 'No messages yet'}</small></span>${last ? `<small class="contact-time">${relativeTime(last.created)}</small>` : ''}
+  const last = data.conversations[threadKey(person.id)]?.at(-1);
+  return `<button class="contact ${activeContact === person.id ? 'selected' : ''}" data-action="contact" data-id="${person.id}" data-name="${safe(person.name.toLowerCase())}" aria-pressed="${activeContact === person.id}">
+    ${avatar(person)}<span class="contact-info"><strong>${safe(person.name)}</strong><small>${last ? safe(last.body) : 'No messages yet'}</small></span>${last ? `<small class="contact-time">${relativeTime(last.created)}</small>` : ''}
   </button>`;
 }
 
 function messagesPage() {
   const person = member(activeContact);
-  const history = data.conversations[activeContact] ?? [];
+  const history = data.conversations[threadKey(activeContact)] ?? [];
   return `
     <div class="page-heading"><div><h1>Messages</h1><p>Direct messages with demo chapter members on this device.</p></div></div>
     <div class="surface messages-layout ${mobileConversation ? 'show-thread' : ''}">
       <section class="contacts" aria-label="Conversations">
         <label class="contact-search">${icon('search', 17)}<input id="contact-search" type="search" placeholder="Search members" aria-label="Search members"></label>
-        <div class="contacts-list">${members.map(contactRow).join('')}<div id="no-results" class="empty" hidden>No members found.</div></div>
+        <div class="contacts-list">${contacts().map(contactRow).join('')}<div id="no-results" class="empty" hidden>No members found.</div></div>
       </section>
-      <section class="conversation" aria-label="Chat with ${person.name}">
-        <header class="conversation-header"><button class="icon-button message-back" data-action="back-messages" aria-label="Back to conversations">${icon('back', 18)}</button>${avatar(person)}<strong>${person.name}</strong></header>
+      <section class="conversation" aria-label="Chat with ${safe(person.name)}">
+        <header class="conversation-header"><button class="icon-button message-back" data-action="back-messages" aria-label="Back to conversations">${icon('back', 18)}</button>${avatar(person)}<strong>${safe(person.name)}</strong></header>
         <div class="message-history">
-          ${history.length ? history.map((message) => `<div class="message-item ${message.from === self.id ? 'outgoing' : ''}"><p>${safe(message.body)}</p><time datetime="${message.created}">${shortDate(message.created)} · ${clock(message.created)}</time></div>`).join('') : `<div class="empty">Start a conversation with ${person.name}.</div>`}
+          ${history.length ? history.map((message) => `<div class="message-item ${message.from === data.memberId ? 'outgoing' : ''}"><p>${safe(message.body)}</p><time datetime="${message.created}">${shortDate(message.created)} · ${clock(message.created)}</time></div>`).join('') : `<div class="empty">Start a conversation with ${safe(person.name)}.</div>`}
         </div>
         <form class="message-form" data-form="message"><input name="body" aria-label="Message" placeholder="Write a message…" maxlength="1500" required autocomplete="off"><button class="button primary send-button" aria-label="Send message">${icon('send', 21)}</button></form>
       </section>
@@ -250,10 +286,36 @@ function messagesPage() {
 
 function notificationsPage() {
   return `
-    <div class="page-heading"><div><h1>Notifications</h1><p>Reminders for events you’re going to.</p></div>${data.notifications.some((notice) => !notice.read) ? `<button class="button secondary" data-action="read-all">${icon('check', 18)} Mark all as read</button>` : ''}</div>
+    <div class="page-heading"><div><h1>Notifications</h1><p>Reminders for events you’re going to.</p></div>${reminders().some((notice) => !notice.read) ? `<button class="button secondary" data-action="read-all">${icon('check', 18)} Mark all as read</button>` : ''}</div>
     <section class="surface notices" aria-label="Event reminders">
-      ${data.notifications.length ? data.notifications.map((notice) => `<button class="notice ${notice.read ? '' : 'unread'}" data-action="notice" data-id="${notice.id}"><span class="reminder-icon">${icon('bell', 20)}</span><span><strong>${safe(notice.title)}</strong><small>${notice.lead === 'hour' ? 'Starts within an hour' : 'Starts within a day'} · ${relativeTime(notice.created)}</small></span>${icon('chevron', 18)}</button>`).join('') : `<div class="notification-empty"><span class="reminder-icon">${icon('bell', 25)}</span><h2>You’re all caught up</h2><p>Reminders appear here within 24 hours and again within an hour of events you RSVP to.</p><a class="button secondary" href="#calendar">View Calendar ${icon('arrow', 17)}</a></div>`}
+      ${reminders().length ? reminders().map((notice) => `<button class="notice ${notice.read ? '' : 'unread'}" data-action="notice" data-id="${notice.id}"><span class="reminder-icon">${icon('bell', 20)}</span><span><strong>${safe(notice.title)}</strong><small>${notice.lead === 'hour' ? 'Starts within an hour' : 'Starts within a day'} · ${relativeTime(notice.created)}</small></span>${icon('chevron', 18)}</button>`).join('') : `<div class="notification-empty"><span class="reminder-icon">${icon('bell', 25)}</span><h2>You’re all caught up</h2><p>Reminders appear here within 24 hours and again within an hour of events you RSVP to.</p><a class="button secondary" href="#calendar">View Calendar ${icon('arrow', 17)}</a></div>`}
     </section>`;
+}
+
+function membersPage() {
+  const canManage = isAdmin(currentMember());
+  return `
+    <div class="page-heading"><div><h1>Members</h1><p>Chapter roles for the local demo profiles.</p></div></div>
+    <div class="member-groups">${memberGroups.map((group) => {
+      const people = data.members.filter((person) => person.group === group);
+      return `<section>
+        <div class="section-heading"><h2>${group}</h2></div>
+        <div class="surface member-list">${people.map((person) => `<div class="member-row">
+          ${avatar(person)}
+          <div class="member-description"><strong>${safe(person.name)}${person.id === data.memberId ? ' <small>· You</small>' : ''}</strong>${officeName(person) ? `<small>${officeName(person)}</small>` : ''}</div>
+          ${isAdmin(person) ? '<span class="pinned">Admin</span>' : ''}
+          ${canManage ? `<button class="icon-button" data-action="member-role" data-id="${person.id}" aria-label="Edit role for ${safe(person.name)}">${icon('edit', 17)}</button>` : ''}
+        </div>`).join('') || '<p class="empty">No members in this group.</p>'}</div>
+      </section>`;
+    }).join('')}</div>`;
+}
+
+function option(value, label, selected) {
+  return `<option value="${safe(value)}" ${value === selected ? 'selected' : ''}>${safe(label)}</option>`;
+}
+
+function optionsFor(values, selected) {
+  return values.map((value) => option(value, value, selected)).join('');
 }
 
 function showDialog(title, content, nextModal) {
@@ -265,6 +327,33 @@ function showDialog(title, content, nextModal) {
   (dialog.querySelector('[autofocus]') ?? dialog.querySelector('[data-action="close"]')).focus();
 }
 
+function showProfile() {
+  const profile = currentMember();
+  showDialog('Your profile', `
+    <form class="editor" data-form="profile">
+      <label>Display name<input name="name" value="${safe(profile.name)}" maxlength="60" required autofocus></label>
+      <footer><button class="button primary">Save Name</button></footer>
+    </form>
+    <form class="editor switch-profile" data-form="switch-profile">
+      <label>Demo profile<select name="member">${data.members.map((person) => option(person.id, `${person.name} · ${officeName(person) ?? person.group}`, profile.id)).join('')}</select></label>
+      <p class="form-note">Switch profiles to try different roles on this device.</p>
+      <footer><button class="button secondary">Switch Profile</button></footer>
+    </form>`, { type: 'profile' });
+}
+
+function showRoleForm(person) {
+  if (!isAdmin(currentMember()) || person === chapter) return;
+  showDialog(`Edit role for ${safe(person.name)}`, `
+    <form class="editor" data-form="member-role" data-id="${person.id}">
+      <label>Member role<select name="group" autofocus>${optionsFor(memberGroups, person.group)}</select></label>
+      <label ${person.group === 'DeMolays' ? '' : 'hidden'}>DeMolay office<select name="office">
+        <option value="">No office</option>${offices.map(([id, name]) => option(id, name, person.office)).join('')}
+      </select></label>
+      <p class="form-note">Advisors, MCs, and SCs can manage the calendar and member roles.</p>
+      <footer><button type="button" class="button secondary" data-action="close">Cancel</button><button class="button primary">Save Role</button></footer>
+    </form>`, { type: 'member-role' });
+}
+
 function showPostForm() {
   showDialog('New Post', `
     <form class="editor" data-form="post">
@@ -274,27 +363,25 @@ function showPostForm() {
     </form>`, { type: 'post' });
 }
 
-function dateTimeInput(value) {
-  const date = new Date(value);
-  return `${dateKey(date)}T${String(date.getHours()).padStart(2, '0')}:${String(date.getMinutes()).padStart(2, '0')}`;
-}
-
 function showEventForm(event) {
-  const start = new Date(selectedDay);
-  start.setHours(19, 0, 0, 0);
-  const end = new Date(start);
-  end.setHours(20);
+  if (!isAdmin(currentMember())) return;
+  const day = calendarKey(selectedDay);
+  const location = event?.location ?? '';
+  const customLocation = location && !locations.includes(location);
   showDialog(event ? 'Edit Event' : 'New Event', `
     <form class="editor" data-form="event" ${event ? `data-id="${event.id}"` : ''}>
       <label>Event name<input name="title" value="${safe(event?.title)}" maxlength="80" placeholder="e.g. Chapter meeting" required autofocus></label>
       <div class="form-grid">
-        <label>Starts<input type="datetime-local" name="start" value="${dateTimeInput(event?.start ?? start)}" required></label>
-        <label>Ends<input type="datetime-local" name="end" value="${dateTimeInput(event?.end ?? end)}" required></label>
+        <label>Starts<input type="datetime-local" name="start" value="${event ? chapterInput(event.start) : day + 'T18:30'}" required></label>
+        <label>Ends<input type="datetime-local" name="end" value="${event ? chapterInput(event.end) : day + 'T19:30'}" required></label>
       </div>
       <div class="form-grid">
-        <label>Location <small>(optional)</small><input name="location" value="${safe(event?.location)}" maxlength="100" placeholder="Event location"></label>
+        <label>Location<select name="location"><option value="">No location</option>${locations.map((lodge, index) => option(lodge, index === 0 ? lodge + ' (main lodge)' : lodge, location)).join('')}<option value="custom" ${customLocation ? 'selected' : ''}>Other location</option></select></label>
         <label>Category<select name="category">${['Meeting', 'Service', 'Social', 'Other'].map((category) => `<option ${event?.category === category ? 'selected' : ''}>${category}</option>`).join('')}</select></label>
       </div>
+      <label ${customLocation ? '' : 'hidden'}>Other location<input name="customLocation" value="${customLocation ? safe(location) : ''}" maxlength="100" ${customLocation ? 'required' : 'disabled'}></label>
+      <label>Attire <small>(optional)</small><select name="attire"><option value="">Not specified</option>${optionsFor(attireOptions, event?.attire)}</select></label>
+      ${event?.recurrence ? '<p class="form-note">Changes apply to this meeting only.</p>' : ''}
       <label>Details <small>(optional)</small><textarea name="details" maxlength="1000" placeholder="What should attendees know?">${safe(event?.details)}</textarea></label>
       <footer><button type="button" class="button secondary" data-action="close">Cancel</button><button class="button primary">${event ? 'Save Changes' : 'Create Event'}</button></footer>
     </form>`, { type: 'event-form' });
@@ -304,16 +391,18 @@ function showEvent(event) {
   if (!event) return;
   const past = new Date(event.end) <= new Date();
   const started = new Date(event.start) <= new Date();
-  const label = event.going ? 'Going' : 'Mark as Going';
+  const label = attendance(event) ? 'Going' : 'Mark as Going';
   showDialog(safe(event.title), `
     <div class="event-details">
       <span class="pinned category">${safe(event.category)}</span>
       <div class="event-detail-line">${icon('calendar', 19)}<span>${eventSpan(event)}</span></div>
       ${event.location ? `<div class="event-detail-line">${icon('location', 19)}<span>${safe(event.location)}</span></div>` : ''}
+      ${event.attire ? `<div class="event-detail-line">${icon('shirt', 19)}<span>Attire · ${safe(event.attire)}</span></div>` : ''}
+      ${event.recurrence ? `<p class="form-note">${safe(event.recurrence)}</p>` : ''}
       ${event.details ? `<p class="event-description">${safe(event.details)}</p>` : ''}
-      <div class="attendance"><strong>${event.count + Number(event.going)} going</strong>${past ? '<span>This event has ended.</span>' : started ? '<span>This event is underway.</span>' : '<span>When you RSVP, reminders appear in Notifications.</span>'}</div>
-      <footer><button class="button secondary" data-action="edit-event" data-id="${event.id}">${icon('edit', 17)} Edit</button>
-      ${past ? '' : `<button class="button ${event.going ? 'going' : 'primary'}" data-action="rsvp" data-id="${event.id}" aria-pressed="${event.going}" aria-label="${event.going ? 'Going, click to cancel RSVP' : 'Mark as Going'}">${icon('check', 18)} ${label}</button>`}</footer>
+      <div class="attendance"><strong>${event.count + event.attendees.length} going</strong>${past ? '<span>This event has ended.</span>' : started ? '<span>This event is underway.</span>' : '<span>When you RSVP, reminders appear in Notifications.</span>'}</div>
+      <footer>${isAdmin(currentMember()) ? `<button class="button secondary" data-action="edit-event" data-id="${event.id}">${icon('edit', 17)} Edit</button>` : ''}
+      ${past ? '' : `<button class="button ${attendance(event) ? 'going' : 'primary'}" data-action="rsvp" data-id="${event.id}" aria-pressed="${attendance(event)}" aria-label="${attendance(event) ? 'Going, click to cancel RSVP' : 'Mark as Going'}">${icon('check', 18)} ${label}</button>`}</footer>
     </div>`, { type: 'event', id: event.id });
 }
 
@@ -372,26 +461,34 @@ document.addEventListener('click', (event) => {
   const button = event.target.closest('[data-action]');
   if (!button) return;
   const { action, id } = button.dataset;
-  const chapterEvent = data.events.find((item) => item.id === id);
+  const chapterEvent = eventById(id);
   const post = data.posts.find((item) => item.id === id);
 
   switch (action) {
     case 'new-post': showPostForm(); break;
+    case 'profile': showProfile(); break;
+    case 'member-role': showRoleForm(member(id)); break;
     case 'new-event': showEventForm(); break;
     case 'edit-event': showEventForm(chapterEvent); break;
     case 'event': showEvent(chapterEvent); break;
     case 'close': dialog.close(); break;
-    case 'rsvp':
+    case 'rsvp': {
       if (!chapterEvent || new Date(chapterEvent.end) <= new Date()) break;
-      chapterEvent.going = !chapterEvent.going;
+      const isGoing = !attendance(chapterEvent);
+      chapterEvent.attendees = isGoing
+        ? [...chapterEvent.attendees, data.memberId]
+        : chapterEvent.attendees.filter((memberId) => memberId !== data.memberId);
+      if (!data.events.includes(chapterEvent)) data.events.push(chapterEvent);
       update();
       showEvent(chapterEvent);
       dialog.querySelector('[data-action="rsvp"]')?.focus();
-      flash(chapterEvent.going ? 'RSVP saved.' : 'RSVP removed.');
+      flash(isGoing ? 'RSVP saved.' : 'RSVP removed.');
       break;
+    }
     case 'like':
-      post.liked = !post.liked;
-      post.likes += post.liked ? 1 : -1;
+      post.likedBy = post.likedBy.includes(data.memberId)
+        ? post.likedBy.filter((memberId) => memberId !== data.memberId)
+        : [...post.likedBy, data.memberId];
       update();
       app.querySelector(`[data-action="like"][data-id="${id}"]`)?.focus({ preventScroll: true });
       break;
@@ -405,7 +502,7 @@ document.addEventListener('click', (event) => {
     case 'next-month':
     case 'today': {
       const offset = action === 'prev-month' ? -1 : 1;
-      displayMonth(action === 'today' ? new Date() : new Date(month.getFullYear(), month.getMonth() + offset, 1));
+      displayMonth(action === 'today' ? calendarDate() : new Date(month.getFullYear(), month.getMonth() + offset, 1));
       app.querySelector(`[data-action="${action}"]`).focus({ preventScroll: true });
       break;
     }
@@ -425,20 +522,31 @@ document.addEventListener('click', (event) => {
       app.querySelector('.contact.selected').focus();
       break;
     case 'notice': {
-      const notice = data.notifications.find((item) => item.id === id);
+      const notice = reminders().find((item) => item.id === id);
       notice.read = true;
-      showEvent(data.events.find((item) => item.id === notice.eventId));
+      showEvent(eventById(notice.eventId));
       update();
       break;
     }
     case 'read-all':
-      data.notifications.forEach((notice) => { notice.read = true; });
+      reminders().forEach((notice) => { notice.read = true; });
       update();
       break;
   }
 });
 
 document.addEventListener('change', (event) => {
+  const field = event.target;
+  if (field.name === 'location') {
+    const custom = field.form.elements.customLocation;
+    const show = field.value === 'custom';
+    custom.closest('label').hidden = !show;
+    custom.disabled = !show;
+    custom.required = show;
+  }
+  if (field.name === 'group') {
+    field.form.elements.office.closest('label').hidden = field.value !== 'DeMolays';
+  }
   if (event.target.id !== 'post-filter') return;
   postFilter = event.target.value;
   render();
@@ -470,9 +578,45 @@ document.addEventListener('submit', (event) => {
   const id = crypto.randomUUID?.() ?? `local-${Date.now()}-${Math.random().toString(36).slice(2)}`;
   const created = new Date().toISOString();
   switch (form.dataset.form) {
+    case 'profile': {
+      if (!requireText('name')) return;
+      const person = currentMember();
+      person.name = input('name');
+      person.initials = person.name.split(/\s+/).slice(0, 2).map((word) => [...word][0]).join('').toUpperCase();
+      dialog.close();
+      update();
+      flash('Name saved.');
+      break;
+    }
+    case 'switch-profile': {
+      const person = member(input('member'));
+      if (person === chapter) return;
+      data.memberId = person.id;
+      activeContact = contacts()[0].id;
+      mobileConversation = false;
+      dialog.close();
+      update();
+      break;
+    }
+    case 'member-role': {
+      if (!isAdmin(currentMember())) return;
+      const person = member(form.dataset.id);
+      const group = input('group');
+      const office = group === 'DeMolays' ? input('office') : '';
+      if (person === chapter || !memberGroups.includes(group) || (office && !offices.some(([id]) => id === office))) return;
+      if (!isAdmin({ group, office }) && !data.members.some((other) => other !== person && isAdmin(other))) {
+        flash('Keep at least one admin profile.');
+        return;
+      }
+      Object.assign(person, { group, office });
+      dialog.close();
+      update();
+      flash('Role saved.');
+      break;
+    }
     case 'post':
       if (!requireText('body')) return;
-      data.posts.push({ id, author: self.id, title: input('title'), body: input('body'), created, likes: 0, liked: false, comments: [] });
+      data.posts.push({ id, author: data.memberId, title: input('title'), body: input('body'), created, likes: 0, likedBy: [], comments: [] });
       postFilter = 'all';
       dialog.close();
       update();
@@ -481,37 +625,48 @@ document.addEventListener('submit', (event) => {
     case 'comment': {
       if (!requireText('body')) return;
       const post = data.posts.find((item) => item.id === form.dataset.id);
-      post.comments.push({ id, author: self.id, body: input('body'), created });
+      post.comments.push({ id, author: data.memberId, body: input('body'), created });
       update();
       app.querySelector(`.comment-form[data-id="${post.id}"] input`).focus({ preventScroll: true });
       break;
     }
-    case 'message':
+    case 'message': {
       if (!requireText('body')) return;
-      data.conversations[activeContact].push({ id, from: self.id, body: input('body'), created });
+      const history = data.conversations[threadKey(activeContact)] ??= [];
+      history.push({ id, from: data.memberId, body: input('body'), created });
       update();
       app.querySelector('.message-form input').focus({ preventScroll: true });
       break;
+    }
     case 'event': {
-      if (!requireText('title')) return;
-      const start = new Date(input('start'));
-      const end = new Date(input('end'));
+      if (!isAdmin(currentMember()) || !requireText('title')) return;
+      if (input('location') === 'custom' && !requireText('customLocation')) return;
+      const start = chapterInstant(input('start'));
+      const end = chapterInstant(input('end'));
+      if (!start || !end) {
+        const field = form.elements[start ? 'end' : 'start'];
+        field.setCustomValidity('Choose a valid time in Eastern Time.');
+        field.reportValidity();
+        return;
+      }
       if (end <= start) {
         form.elements.end.setCustomValidity('Choose an end time after the start time.');
         form.elements.end.reportValidity();
         return;
       }
-      const fields = { title: input('title'), start: start.toISOString(), end: end.toISOString(), location: input('location'), details: input('details'), category: input('category') };
-      const existing = data.events.find((item) => item.id === form.dataset.id);
+      const location = input('location') === 'custom' ? input('customLocation') : input('location');
+      const fields = { title: input('title'), start: start.toISOString(), end: end.toISOString(), location, attire: input('attire'), details: input('details'), category: input('category') };
+      const existing = eventById(form.dataset.id);
       if (existing) {
         if (existing.start !== fields.start) data.notifications = data.notifications.filter((notice) => notice.eventId !== existing.id);
         else data.notifications.filter((notice) => notice.eventId === existing.id).forEach((notice) => { notice.title = fields.title; });
         Object.assign(existing, fields);
+        if (!data.events.includes(existing)) data.events.push(existing);
       } else {
-        data.events.push({ id, ...fields, going: false, count: 0 });
+        data.events.push({ id, ...fields, attendees: [], count: 0 });
       }
-      month = new Date(start.getFullYear(), start.getMonth(), 1);
-      selectedDay = start;
+      selectedDay = calendarDate(start);
+      month = new Date(selectedDay.getFullYear(), selectedDay.getMonth(), 1);
       dialog.close();
       update();
       flash(existing ? 'Event updated.' : 'Event created.');
@@ -523,7 +678,7 @@ document.addEventListener('submit', (event) => {
 function refreshReminders() {
   if (!checkReminders()) return;
   if (!document.activeElement.matches('input, textarea, select')) render();
-  if (modal?.type === 'event' && dialog.open) showEvent(data.events.find((event) => event.id === modal.id));
+  if (modal?.type === 'event' && dialog.open) showEvent(eventById(modal.id));
 }
 
 checkReminders(false);
