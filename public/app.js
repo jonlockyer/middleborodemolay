@@ -1,4 +1,4 @@
-import { addDueReminders, chapter, store } from './data.js';
+import { chapter, requestApi } from './data.js';
 import { conversationKey, isAdmin, memberGroups, officeName, offices } from './members.js';
 import { attireOptions, calendarDate, calendarKey, chapterInput, chapterInstant, chapterTimeZone, eventsWithMeetings, locations, scheduledEvent } from './schedule.js';
 
@@ -36,15 +36,15 @@ const app = document.querySelector('#app');
 const dialog = document.querySelector('#dialog');
 const toast = document.querySelector('#toast');
 
-let data = store.read();
+let data = null;
+let busy = false;
 let view = route();
 let selectedDay = calendarDate();
 let month = new Date(selectedDay.getFullYear(), selectedDay.getMonth(), 1);
-let activeContact = contacts()[0].id;
+let activeContact;
 let mobileConversation = false;
 let postFilter = 'all';
 let openComments = new Set();
-let modal = null;
 let toastTimer;
 
 function route() {
@@ -84,7 +84,7 @@ function eventById(id) {
 function avatar(person, size = '') {
   return person.id === 'chapter'
     ? `<span class="avatar chapter-avatar ${size}"><img src="${chapterMark}" alt=""></span>`
-    : `<span class="avatar ${person.color} ${size}" aria-hidden="true">${person.initials}</span>`;
+    : `<span class="avatar orange ${size}" aria-hidden="true">${safe(person.name.split(/\s+/).slice(0, 2).map((word) => [...word][0]).join('').toUpperCase())}</span>`;
 }
 
 function relativeTime(value) {
@@ -123,6 +123,40 @@ function nav() {
   return items.map(([id, label, glyph]) => `<a href="#${id}" class="nav-link ${view === id ? 'active' : ''}" ${view === id ? 'aria-current="page"' : ''} title="${label}">${icon(glyph, 21)}<span>${label}</span>${id === 'notifications' && unread ? `<small class="nav-count">${unread}</small>` : ''}</a>`).join('');
 }
 
+function showAuth(error = '') {
+  if (dialog.open) dialog.close();
+  const joining = location.hash === '#join';
+  app.innerHTML = `
+    <main class="auth-layout">
+      <section class="surface auth-panel" aria-labelledby="auth-title">
+        <span class="brand-mark"><img src="${chapterMark}" alt=""></span>
+        <p class="auth-brand">Middleboro DeMolay</p>
+        <h1 id="auth-title">${joining ? 'Activate your account' : 'Member sign-in'}</h1>
+        <p>${joining ? 'Use the invitation from a chapter admin.' : 'Sign in to open the chapter hub.'}</p>
+        <form class="editor" data-form="${joining ? 'activate' : 'login'}">
+          ${joining ? '<label>Display name<input name="name" autocomplete="name" maxlength="60" required></label>' : ''}
+          <label>Email<input name="email" type="email" autocomplete="username" maxlength="254" required></label>
+          ${joining ? '<label>Invitation code<input name="code" autocomplete="off" spellcheck="false" maxlength="100" required></label>' : ''}
+          <label>Password<input name="password" type="password" autocomplete="${joining ? 'new-password' : 'current-password'}" maxlength="128" ${joining ? 'minlength="12"' : ''} required></label>
+          ${joining ? '<p class="form-note">Use at least 12 characters for your password.</p>' : ''}
+          <p class="form-error" role="alert" ${error ? '' : 'hidden'}>${safe(error)}</p>
+          <button class="button primary">${joining ? 'Activate Account' : 'Sign In'}</button>
+        </form>
+        <a class="text-link" href="${joining ? '#login' : '#join'}">${joining ? 'Back to sign-in' : 'I have an invitation'} ${icon('arrow', 15)}</a>
+      </section>
+    </main>`;
+}
+
+async function loadSession() {
+  try {
+    data = await requestApi('state');
+    activeContact = contacts()[0]?.id;
+    render();
+  } catch (error) {
+    showAuth(error.status === 401 ? '' : error.message);
+  }
+}
+
 function render() {
   const titles = { home: 'Chapter Hub', calendar: 'Calendar', messages: 'Messages', members: 'Members', notifications: 'Notifications' };
   const content = { home: homePage, calendar: calendarPage, messages: messagesPage, members: membersPage, notifications: notificationsPage };
@@ -136,7 +170,6 @@ function render() {
       </a>
       <nav aria-label="Main navigation">${nav()}</nav>
       <div class="sidebar-bottom">
-        <div class="local-status"><span></span> Local prototype</div>
         <button class="profile" data-action="profile" aria-label="Open your profile">${avatar(profile)}<span><strong>${safe(profile.name)}</strong><small>${officeName(profile) ?? profile.group}</small></span>${icon('down', 14)}</button>
       </div>
     </aside>
@@ -152,7 +185,7 @@ function render() {
     </div>`;
   if (view === 'messages') {
     const history = app.querySelector('.message-history');
-    history.scrollTop = history.scrollHeight;
+    if (history) history.scrollTop = history.scrollHeight;
   }
 }
 
@@ -266,10 +299,13 @@ function contactRow(person) {
 }
 
 function messagesPage() {
+  if (!activeContact) {
+    return `<div class="page-heading"><h1>Messages</h1></div><div class="surface empty">Conversations will appear when other members join the chapter hub.</div>`;
+  }
   const person = member(activeContact);
   const history = data.conversations[threadKey(activeContact)] ?? [];
   return `
-    <div class="page-heading"><div><h1>Messages</h1><p>Direct messages with demo chapter members on this device.</p></div></div>
+    <div class="page-heading"><div><h1>Messages</h1><p>Direct messages with chapter members.</p></div></div>
     <div class="surface messages-layout ${mobileConversation ? 'show-thread' : ''}">
       <section class="contacts" aria-label="Conversations">
         <label class="contact-search">${icon('search', 17)}<input id="contact-search" type="search" placeholder="Search members" aria-label="Search members"></label>
@@ -296,7 +332,7 @@ function notificationsPage() {
 function membersPage() {
   const canManage = isAdmin(currentMember());
   return `
-    <div class="page-heading"><div><h1>Members</h1><p>Chapter roles for the local demo profiles.</p></div></div>
+    <div class="page-heading"><h1>Members</h1>${canManage ? `<button class="button primary" data-action="invite-member">${icon('plus', 19)} Invite Member</button>` : ''}</div>
     <div class="member-groups">${memberGroups.map((group) => {
       const people = data.members.filter((person) => person.group === group);
       return `<section>
@@ -319,10 +355,9 @@ function optionsFor(values, selected) {
   return values.map((value) => option(value, value, selected)).join('');
 }
 
-function showDialog(title, content, nextModal) {
+function showDialog(title, content) {
   const wasOpen = dialog.open;
   if (!wasOpen) dialog.returnFocus = document.activeElement;
-  modal = nextModal;
   dialog.innerHTML = `<header class="dialog-heading"><h2 id="dialog-title">${title}</h2><button class="icon-button" data-action="close" aria-label="Close dialog">${icon('close', 19)}</button></header>${content}`;
   if (!wasOpen) dialog.showModal();
   (dialog.querySelector('[autofocus]') ?? dialog.querySelector('[data-action="close"]')).focus();
@@ -335,11 +370,28 @@ function showProfile() {
       <label>Display name<input name="name" value="${safe(profile.name)}" maxlength="60" required autofocus></label>
       <footer><button class="button primary">Save Name</button></footer>
     </form>
-    <form class="editor switch-profile" data-form="switch-profile">
-      <label>Demo profile<select name="member">${data.members.map((person) => option(person.id, `${person.name} · ${officeName(person) ?? person.group}`, profile.id)).join('')}</select></label>
-      <p class="form-note">Switch profiles to try different roles on this device.</p>
-      <footer><button class="button secondary">Switch Profile</button></footer>
-    </form>`, { type: 'profile' });
+    <div class="profile-actions"><button class="button secondary" data-action="logout">Sign Out</button></div>`);
+}
+
+function showInviteForm() {
+  if (!isAdmin(currentMember())) return;
+  showDialog('Invite Member', `
+    <form class="editor" data-form="invite">
+      <label>Email<input type="email" name="email" maxlength="254" required autofocus></label>
+      <label>Member role<select name="group">${optionsFor(memberGroups, 'DeMolays')}</select></label>
+      <label>DeMolay office<select name="office"><option value="">No office</option>${offices.map(([id, name]) => option(id, name)).join('')}</select></label>
+      <p class="form-note">Share the invitation code privately with the intended member. It expires in seven days.</p>
+      <footer><button type="button" class="button secondary" data-action="close">Cancel</button><button class="button primary">Create Invitation</button></footer>
+    </form>`);
+}
+
+function showInvitation(invite) {
+  showDialog('Invitation created', `
+    <div class="editor">
+      <p>Send the code privately to ${safe(invite.email)}. They can enter it from “I have an invitation” on the sign-in page.</p>
+      <label>Invitation code<input readonly autofocus value="${safe(invite.code)}"></label>
+      <footer><button class="button secondary" data-action="close">Done</button></footer>
+    </div>`);
 }
 
 function showRoleForm(person) {
@@ -352,7 +404,7 @@ function showRoleForm(person) {
       </select></label>
       <p class="form-note">Advisors, MCs, and SCs can manage the calendar and member roles.</p>
       <footer><button type="button" class="button secondary" data-action="close">Cancel</button><button class="button primary">Save Role</button></footer>
-    </form>`, { type: 'member-role' });
+    </form>`);
 }
 
 function showPostForm() {
@@ -361,7 +413,7 @@ function showPostForm() {
       <label>Title <small>(optional)</small><input name="title" maxlength="100" placeholder="Give your post a title"></label>
       <label>Post<textarea name="body" maxlength="2000" placeholder="Share an update with your chapter…" required autofocus></textarea></label>
       <footer><button type="button" class="button secondary" data-action="close">Cancel</button><button class="button primary">Publish Post</button></footer>
-    </form>`, { type: 'post' });
+    </form>`);
 }
 
 function showEventForm(event) {
@@ -385,7 +437,7 @@ function showEventForm(event) {
       ${event?.recurrence ? '<p class="form-note">Changes apply to this meeting only.</p>' : ''}
       <label>Details <small>(optional)</small><textarea name="details" maxlength="1000" placeholder="What should attendees know?">${safe(event?.details)}</textarea></label>
       <footer><button type="button" class="button secondary" data-action="close">Cancel</button><button class="button primary">${event ? 'Save Changes' : 'Create Event'}</button></footer>
-    </form>`, { type: 'event-form' });
+    </form>`);
 }
 
 function showEvent(event) {
@@ -404,7 +456,7 @@ function showEvent(event) {
       <div class="attendance"><strong>${event.count + event.attendees.length} going</strong>${past ? '<span>This event has ended.</span>' : started ? '<span>This event is underway.</span>' : '<span>When you RSVP, reminders appear in Notifications.</span>'}</div>
       <footer>${isAdmin(currentMember()) ? `<button class="button secondary" data-action="edit-event" data-id="${event.id}">${icon('edit', 17)} Edit</button>` : ''}
       ${past ? '' : `<button class="button ${attendance(event) ? 'going' : 'primary'}" data-action="rsvp" data-id="${event.id}" aria-pressed="${attendance(event)}" aria-label="${attendance(event) ? 'Going, click to cancel RSVP' : 'Mark as Going'}">${icon('check', 18)} ${label}</button>`}</footer>
-    </div>`, { type: 'event', id: event.id });
+    </div>`);
 }
 
 function flash(message) {
@@ -413,17 +465,45 @@ function flash(message) {
   toastTimer = setTimeout(() => { toast.textContent = ''; }, 3200);
 }
 
-function checkReminders(announce = true) {
-  if (!addDueReminders(data)) return false;
-  store.save(data);
-  if (announce) flash('You have an event reminder.');
-  return true;
+async function commitChange(fields) {
+  data = await requestApi('change', fields);
+  render();
 }
 
-function update() {
-  store.save(data);
-  checkReminders();
-  render();
+function showError(error, form) {
+  if (error.status === 401 && data) {
+    data = null;
+    showAuth(error.message);
+    return;
+  }
+  if (!form?.isConnected) {
+    flash(error.message);
+    return;
+  }
+  let feedback = form.querySelector('.form-error');
+  if (!feedback) {
+    feedback = document.createElement('p');
+    feedback.className = 'form-error';
+    feedback.setAttribute('role', 'alert');
+    form.append(feedback);
+  }
+  feedback.hidden = false;
+  feedback.textContent = error.message;
+}
+
+async function perform(work, form) {
+  if (busy) return;
+  busy = true;
+  const submit = form?.querySelector('button:not([type=button])');
+  if (submit) submit.disabled = true;
+  try {
+    await work();
+  } catch (error) {
+    showError(error, form);
+  } finally {
+    if (submit) submit.disabled = false;
+    busy = false;
+  }
 }
 
 function displayMonth(date) {
@@ -433,6 +513,10 @@ function displayMonth(date) {
 }
 
 window.addEventListener('hashchange', () => {
+  if (!data) {
+    showAuth();
+    return;
+  }
   const next = route();
   if (next !== view) {
     view = next;
@@ -445,7 +529,6 @@ window.addEventListener('hashchange', () => {
 
 dialog.addEventListener('close', () => {
   if (dialog.open) return;
-  modal = null;
   const trigger = dialog.returnFocus;
   if (trigger?.isConnected) trigger.focus();
   else if (trigger?.dataset.action) {
@@ -460,7 +543,7 @@ document.addEventListener('click', (event) => {
     return;
   }
   const button = event.target.closest('[data-action]');
-  if (!button) return;
+  if (!data || !button) return;
   const { action, id } = button.dataset;
   const chapterEvent = eventById(id);
   const post = data.posts.find((item) => item.id === id);
@@ -468,30 +551,36 @@ document.addEventListener('click', (event) => {
   switch (action) {
     case 'new-post': showPostForm(); break;
     case 'profile': showProfile(); break;
+    case 'invite-member': showInviteForm(); break;
+    case 'logout':
+      perform(async () => {
+        await requestApi('logout', {});
+        data = null;
+        history.replaceState(null, '', location.pathname + location.search);
+        showAuth();
+      });
+      break;
     case 'member-role': showRoleForm(member(id)); break;
     case 'new-event': showEventForm(); break;
     case 'edit-event': showEventForm(chapterEvent); break;
     case 'event': showEvent(chapterEvent); break;
     case 'close': dialog.close(); break;
-    case 'rsvp': {
-      if (!chapterEvent || new Date(chapterEvent.end) <= new Date()) break;
-      const isGoing = !attendance(chapterEvent);
-      chapterEvent.attendees = isGoing
-        ? [...chapterEvent.attendees, data.memberId]
-        : chapterEvent.attendees.filter((memberId) => memberId !== data.memberId);
-      if (!data.events.includes(chapterEvent)) data.events.push(chapterEvent);
-      update();
-      showEvent(chapterEvent);
-      dialog.querySelector('[data-action="rsvp"]')?.focus();
-      flash(isGoing ? 'RSVP saved.' : 'RSVP removed.');
+    case 'rsvp':
+      if (!chapterEvent) break;
+      perform(async () => {
+        const going = !attendance(chapterEvent);
+        await commitChange({ type: 'rsvp', id, going });
+        showEvent(eventById(id));
+        dialog.querySelector('[data-action="rsvp"]')?.focus();
+        flash(going ? 'RSVP saved.' : 'RSVP removed.');
+      });
       break;
-    }
     case 'like':
-      post.likedBy = post.likedBy.includes(data.memberId)
-        ? post.likedBy.filter((memberId) => memberId !== data.memberId)
-        : [...post.likedBy, data.memberId];
-      update();
-      app.querySelector(`[data-action="like"][data-id="${id}"]`)?.focus({ preventScroll: true });
+      if (!post) break;
+      perform(async () => {
+        await commitChange({ type: 'like', id, liked: !post.likedBy.includes(data.memberId) });
+        app.querySelector(`[data-action="like"][data-id="${id}"]`)?.focus({ preventScroll: true });
+      });
       break;
     case 'comments':
       if (openComments.has(id)) openComments.delete(id);
@@ -524,14 +613,13 @@ document.addEventListener('click', (event) => {
       break;
     case 'notice': {
       const notice = reminders().find((item) => item.id === id);
-      notice.read = true;
+      if (!notice) break;
       showEvent(eventById(notice.eventId));
-      update();
+      perform(() => commitChange({ type: 'notice', id }));
       break;
     }
     case 'read-all':
-      reminders().forEach((notice) => { notice.read = true; });
-      update();
+      perform(() => commitChange({ type: 'read-all' }));
       break;
   }
 });
@@ -576,115 +664,106 @@ document.addEventListener('submit', (event) => {
     form.elements[name].reportValidity();
     return false;
   };
-  const id = crypto.randomUUID?.() ?? `local-${Date.now()}-${Math.random().toString(36).slice(2)}`;
-  const created = new Date().toISOString();
-  switch (form.dataset.form) {
-    case 'profile': {
-      if (!requireText('name')) return;
-      const person = currentMember();
-      person.name = input('name');
-      person.initials = person.name.split(/\s+/).slice(0, 2).map((word) => [...word][0]).join('').toUpperCase();
-      dialog.close();
-      update();
-      flash('Name saved.');
-      break;
-    }
-    case 'switch-profile': {
-      const person = member(input('member'));
-      if (person === chapter) return;
-      data.memberId = person.id;
-      activeContact = contacts()[0].id;
-      mobileConversation = false;
-      dialog.close();
-      update();
-      break;
-    }
+  const type = form.dataset.form;
+  const id = form.dataset.id;
+
+  if (type === 'login' || type === 'activate') {
+    perform(async () => {
+      await requestApi(type, { email: input('email'), code: input('code'), password: values.get('password'), name: input('name') });
+      history.replaceState(null, '', location.pathname + location.search);
+      view = 'home';
+      await loadSession();
+    }, form);
+    return;
+  }
+  if (!data) return;
+
+  switch (type) {
+    case 'invite':
     case 'member-role': {
-      if (!isAdmin(currentMember())) return;
-      const person = member(form.dataset.id);
       const group = input('group');
       const office = group === 'DeMolays' ? input('office') : '';
-      if (person === chapter || !memberGroups.includes(group) || (office && !offices.some(([id]) => id === office))) return;
-      if (!isAdmin({ group, office }) && !data.members.some((other) => other !== person && isAdmin(other))) {
-        flash('Keep at least one admin profile.');
-        return;
-      }
-      Object.assign(person, { group, office });
-      dialog.close();
-      update();
-      flash('Role saved.');
+      perform(async () => {
+        if (type === 'invite') {
+          showInvitation(await requestApi('invite', { email: input('email'), group, office }));
+        } else {
+          await commitChange({ type, id, group, office });
+          dialog.close();
+          flash('Role saved.');
+        }
+      }, form);
       break;
     }
+    case 'profile':
+      if (!requireText('name')) return;
+      perform(async () => {
+        await commitChange({ type, name: input('name') });
+        dialog.close();
+        flash('Name saved.');
+      }, form);
+      break;
     case 'post':
       if (!requireText('body')) return;
-      data.posts.push({ id, author: data.memberId, title: input('title'), body: input('body'), created, likes: 0, likedBy: [], comments: [] });
-      postFilter = 'all';
-      dialog.close();
-      update();
-      flash('Post published.');
+      perform(async () => {
+        postFilter = 'all';
+        await commitChange({ type, title: input('title'), body: input('body') });
+        dialog.close();
+        flash('Post published.');
+      }, form);
       break;
-    case 'comment': {
+    case 'comment':
+    case 'message':
       if (!requireText('body')) return;
-      const post = data.posts.find((item) => item.id === form.dataset.id);
-      post.comments.push({ id, author: data.memberId, body: input('body'), created });
-      update();
-      app.querySelector(`.comment-form[data-id="${post.id}"] input`).focus({ preventScroll: true });
+      perform(async () => {
+        await commitChange({ type, id: type === 'message' ? activeContact : id, body: input('body') });
+        app.querySelector(type === 'message' ? '.message-form input' : `.comment-form[data-id="${id}"] input`)?.focus({ preventScroll: true });
+      }, form);
       break;
-    }
-    case 'message': {
-      if (!requireText('body')) return;
-      const history = data.conversations[threadKey(activeContact)] ??= [];
-      history.push({ id, from: data.memberId, body: input('body'), created });
-      update();
-      app.querySelector('.message-form input').focus({ preventScroll: true });
-      break;
-    }
     case 'event': {
-      if (!isAdmin(currentMember()) || !requireText('title')) return;
+      if (!requireText('title')) return;
       if (input('location') === 'custom' && !requireText('customLocation')) return;
       const start = chapterInstant(input('start'));
       const end = chapterInstant(input('end'));
-      if (!start || !end) {
+      if (!start || !end || end <= start) {
         const field = form.elements[start ? 'end' : 'start'];
-        field.setCustomValidity('Choose a valid time in Eastern Time.');
+        field.setCustomValidity('Choose valid Eastern times with the end after the start.');
         field.reportValidity();
         return;
       }
-      if (end <= start) {
-        form.elements.end.setCustomValidity('Choose an end time after the start time.');
-        form.elements.end.reportValidity();
-        return;
-      }
       const location = input('location') === 'custom' ? input('customLocation') : input('location');
-      const fields = { title: input('title'), start: start.toISOString(), end: end.toISOString(), location, attire: input('attire'), details: input('details'), category: input('category') };
-      const existing = eventById(form.dataset.id);
-      if (existing) {
-        if (existing.start !== fields.start) data.notifications = data.notifications.filter((notice) => notice.eventId !== existing.id);
-        else data.notifications.filter((notice) => notice.eventId === existing.id).forEach((notice) => { notice.title = fields.title; });
-        Object.assign(existing, fields);
-        if (!data.events.includes(existing)) data.events.push(existing);
-      } else {
-        data.events.push({ id, ...fields, attendees: [], count: 0 });
-      }
-      selectedDay = calendarDate(start);
-      month = new Date(selectedDay.getFullYear(), selectedDay.getMonth(), 1);
-      dialog.close();
-      update();
-      flash(existing ? 'Event updated.' : 'Event created.');
+      perform(async () => {
+        await commitChange({ type, id, title: input('title'), start: input('start'), end: input('end'), location, attire: input('attire'), details: input('details'), category: input('category') });
+        displayMonth(calendarDate(start));
+        dialog.close();
+        flash(id ? 'Event updated.' : 'Event created.');
+      }, form);
       break;
     }
   }
 });
 
-function refreshReminders() {
-  if (!checkReminders()) return;
-  if (!document.activeElement.matches('input, textarea, select')) render();
-  if (modal?.type === 'event' && dialog.open) showEvent(eventById(modal.id));
+async function refresh() {
+  if (!data || busy || dialog.open || document.hidden || document.activeElement.matches('input, textarea, select')) return;
+  busy = true;
+  try {
+    const previous = data;
+    const latest = await requestApi('state');
+    if (!dialog.open && !document.activeElement.matches('input, textarea, select') && JSON.stringify(latest) !== JSON.stringify(previous)) {
+      data = latest;
+      activeContact ??= contacts()[0]?.id;
+      render();
+      if (latest.notifications.some((notice) => !previous.notifications.some((item) => item.id === notice.id))) {
+        flash('You have an event reminder.');
+      }
+    }
+  } catch (error) {
+    if (error.status === 401) showError(error);
+  } finally {
+    busy = false;
+  }
 }
 
-checkReminders(false);
-render();
-setInterval(refreshReminders, 30_000);
-document.addEventListener('visibilitychange', () => {
-  if (!document.hidden) refreshReminders();
-});
+app.innerHTML = '<main class="auth-layout"><p role="status">Opening chapter hub…</p></main>';
+loadSession();
+setInterval(refresh, 15_000);
+document.addEventListener('visibilitychange', refresh);

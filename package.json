@@ -6,7 +6,8 @@
   "scripts": {
     "dev": "node server.js",
     "start": "node server.js",
-    "build": "node scripts/build-pages.js"
+    "build": "node scripts/build-pages.js",
+    "invite": "node scripts/invite.js"
   },
-  "engines": { "node": ">=22" }
+  "engines": { "node": ">=22.13" }
 }

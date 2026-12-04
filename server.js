@@ -1,5 +1,7 @@
 import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
+import { api } from './lib/api.js';
+import { openDatabase } from './lib/database.js';
 
 const mime = {
   html: 'text/html', css: 'text/css', js: 'text/javascript',
@@ -7,9 +9,17 @@ const mime = {
 };
 const files = import.meta.dirname + '/public';
 const port = Number(process.env.PORT ?? 3000);
+const db = openDatabase();
 
 createServer(async (request, response) => {
   const path = request.url.split('?')[0];
+  response.setHeader('X-Content-Type-Options', 'nosniff');
+  response.setHeader('Referrer-Policy', 'no-referrer');
+  response.setHeader('Content-Security-Policy', "default-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'");
+  if (path.startsWith('/api/')) {
+    await api(db, request, response, path);
+    return;
+  }
   if (!['GET', 'HEAD'].includes(request.method) || !/^\/[\w./-]*$/.test(path) || path.split('/').includes('..')) {
     response.writeHead(404).end();
     return;
@@ -20,8 +30,7 @@ createServer(async (request, response) => {
     const extension = asset.split('.').pop();
     response.writeHead(200, {
       'Content-Type': mime[extension] ?? 'application/octet-stream',
-      'Cache-Control': 'no-cache',
-      'X-Content-Type-Options': 'nosniff'
+      'Cache-Control': 'no-cache'
     });
     response.end(request.method === 'HEAD' ? undefined : body);
   } catch {
