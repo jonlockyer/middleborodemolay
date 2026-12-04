@@ -14,4 +14,4 @@ The calendar uses Eastern Time. It adds a meeting at Mayflower Lodge in Middlebo
 
 Open your profile to edit the display name or switch between sample members. The Members page lists Advisors, DeMolays, and Parents. Advisors, Master Councilors, and Senior Councilors can manage events and assign member roles. All profiles can RSVP, post, and use demo direct messages. Profile switching and role checks are local demonstration controls.
 
-The content in `public/` can be served by any static host. To make it a shared chapter app, replace the storage adapter in `public/data.js` with a backend, add member accounts and chapter access controls, and deliver reminders from a server-side scheduler.
+Run `npm run build` and deploy the contents of `dist/` to a static host. The build gives each version its own asset URLs so the published page loads the matching scripts, styles, and images. To make it a shared chapter app, replace the storage adapter in `public/data.js` with a backend, add member accounts and chapter access controls, and deliver reminders from a server-side scheduler.

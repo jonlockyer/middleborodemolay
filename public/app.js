@@ -31,6 +31,7 @@ const clock = (date, timeZone) => format(date, { hour: 'numeric', minute: '2-dig
 const shortDate = (date) => format(date, { weekday: 'short', month: 'short', day: 'numeric' });
 const longDate = (date) => format(date, { weekday: 'long', month: 'long', day: 'numeric' });
 const monthName = (date) => format(date, { month: 'long', year: 'numeric' });
+const chapterMark = new URL('./assets/chapter-mark.webp', import.meta.url).href;
 const app = document.querySelector('#app');
 const dialog = document.querySelector('#dialog');
 const toast = document.querySelector('#toast');
@@ -82,7 +83,7 @@ function eventById(id) {
 
 function avatar(person, size = '') {
   return person.id === 'chapter'
-    ? `<span class="avatar chapter-avatar ${size}"><img src="./assets/chapter-mark.webp" alt=""></span>`
+    ? `<span class="avatar chapter-avatar ${size}"><img src="${chapterMark}" alt=""></span>`
     : `<span class="avatar ${person.color} ${size}" aria-hidden="true">${person.initials}</span>`;
 }
 
@@ -130,7 +131,7 @@ function render() {
   app.innerHTML = `
     <aside class="sidebar">
       <a class="brand" href="#home" aria-label="Middleboro DeMolay home">
-        <span class="brand-mark"><img src="./assets/chapter-mark.webp" alt=""></span>
+        <span class="brand-mark"><img src="${chapterMark}" alt=""></span>
         <span><strong>Middleboro</strong><small>DeMolay Chapter</small></span>
       </a>
       <nav aria-label="Main navigation">${nav()}</nav>
@@ -142,7 +143,7 @@ function render() {
     <div class="workspace">
       <header class="topbar">
         <div class="topbar-inner">
-          <a href="#home" class="mobile-brand" aria-label="Middleboro DeMolay home"><img src="./assets/chapter-mark.webp" alt=""></a>
+          <a href="#home" class="mobile-brand" aria-label="Middleboro DeMolay home"><img src="${chapterMark}" alt=""></a>
           <span class="top-title">${titles[view]}</span>
           <div class="top-actions"><time>${longDate(calendarDate())}</time><a class="icon-button top-bell" href="#notifications" aria-label="Notifications${unread ? ', unread reminders' : ''}">${icon('bell', 19)}${unread ? '<i></i>' : ''}</a><button class="mobile-profile" data-action="profile" aria-label="Open your profile">${avatar(profile)}</button></div>
         </div>
