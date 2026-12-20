@@ -4,7 +4,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "node server.js",
+    "dev": "node server.js --local",
     "start": "node server.js",
     "build": "node scripts/build-pages.js",
     "invite": "node scripts/invite.js"

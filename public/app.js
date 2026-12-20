@@ -123,26 +123,30 @@ function nav() {
   return items.map(([id, label, glyph]) => `<a href="#${id}" class="nav-link ${view === id ? 'active' : ''}" ${view === id ? 'aria-current="page"' : ''} title="${label}">${icon(glyph, 21)}<span>${label}</span>${id === 'notifications' && unread ? `<small class="nav-count">${unread}</small>` : ''}</a>`).join('');
 }
 
+let localSignup = false;
+
 function showAuth(error = '') {
+  dialog.replaceChildren();
   if (dialog.open) dialog.close();
-  const joining = location.hash === '#join';
+  const joining = localSignup ? location.hash !== '#login' : location.hash === '#join';
+  const registering = joining && localSignup;
   app.innerHTML = `
     <main class="auth-layout">
       <section class="surface auth-panel" aria-labelledby="auth-title">
         <span class="brand-mark"><img src="${chapterMark}" alt=""></span>
         <p class="auth-brand">Middleboro DeMolay</p>
-        <h1 id="auth-title">${joining ? 'Activate your account' : 'Member sign-in'}</h1>
-        <p>${joining ? 'Use the invitation from a chapter admin.' : 'Sign in to open the chapter hub.'}</p>
-        <form class="editor" data-form="${joining ? 'activate' : 'login'}">
+        <h1 id="auth-title">${registering ? 'Create a local account' : joining ? 'Activate your account' : 'Member sign-in'}</h1>
+        <p>${registering ? 'Your account stays on this server. Other members can see your display name.' : joining ? 'Use the invitation from a chapter admin.' : 'Sign in to open the chapter hub.'}</p>
+        <form class="editor" data-form="${registering ? 'register' : joining ? 'activate' : 'login'}">
           ${joining ? '<label>Display name<input name="name" autocomplete="name" maxlength="60" required></label>' : ''}
           <label>Email<input name="email" type="email" autocomplete="username" maxlength="254" required></label>
-          ${joining ? '<label>Invitation code<input name="code" autocomplete="off" spellcheck="false" maxlength="100" required></label>' : ''}
+          ${joining && !registering ? '<label>Invitation code<input name="code" autocomplete="off" spellcheck="false" maxlength="100" required></label>' : ''}
           <label>Password<input name="password" type="password" autocomplete="${joining ? 'new-password' : 'current-password'}" maxlength="128" ${joining ? 'minlength="12"' : ''} required></label>
           ${joining ? '<p class="form-note">Use at least 12 characters for your password.</p>' : ''}
           <p class="form-error" role="alert" ${error ? '' : 'hidden'}>${safe(error)}</p>
-          <button class="button primary">${joining ? 'Activate Account' : 'Sign In'}</button>
+          <button class="button primary">${registering ? 'Create Account' : joining ? 'Activate Account' : 'Sign In'}</button>
         </form>
-        <a class="text-link" href="${joining ? '#login' : '#join'}">${joining ? 'Back to sign-in' : 'I have an invitation'} ${icon('arrow', 15)}</a>
+        <a class="text-link" href="${joining ? '#login' : '#join'}">${localSignup ? (joining ? 'Already have an account? Sign in' : 'Create a local account') : (joining ? 'Back to sign-in' : 'I have an invitation')} ${icon('arrow', 15)}</a>
       </section>
     </main>`;
 }
@@ -150,9 +154,11 @@ function showAuth(error = '') {
 async function loadSession() {
   try {
     data = await requestApi('state');
+    localSignup = data.localSignup === true;
     activeContact = contacts()[0]?.id;
     render();
   } catch (error) {
+    if (error.status === 401) localSignup = error.localSignup === true;
     showAuth(error.status === 401 ? '' : error.message);
   }
 }
@@ -667,7 +673,7 @@ document.addEventListener('submit', (event) => {
   const type = form.dataset.form;
   const id = form.dataset.id;
 
-  if (type === 'login' || type === 'activate') {
+  if (type === 'login' || type === 'activate' || type === 'register') {
     perform(async () => {
       await requestApi(type, { email: input('email'), code: input('code'), password: values.get('password'), name: input('name') });
       history.replaceState(null, '', location.pathname + location.search);

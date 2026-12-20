@@ -11,7 +11,7 @@ export async function requestApi(path, body) {
   if (!json) throw new Error('The chapter server is unavailable.');
   const result = await response.json();
   if (!response.ok) {
-    throw Object.assign(new Error(result.error), { status: response.status });
+    throw Object.assign(new Error(result.error), { status: response.status, localSignup: result.localSignup });
   }
   return result;
 }
