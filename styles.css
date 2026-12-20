@@ -374,3 +374,41 @@ textarea { resize: vertical; min-height: 85px; }
 .form-error { color: #ffb4a0; font-size: 13px; line-height: 1.5; }
 .profile-actions { margin-top: 18px; padding-top: 12px; border-top: 1px solid var(--border); }
 .button:disabled { cursor: wait; opacity: .6; }
+
+.hero { min-height: 230px; }
+.hero h1 { font-size: clamp(36px, 4.5vw, 64px); }
+.hero h1 em { display: block; }
+.compose, .directory, .find-post, .filters, .post-tools { display: flex; align-items: center; }
+.compose, .directory { gap: 13px; width: 100%; padding: 16px; }
+.compose:hover, .directory:hover { background: #30221c; border-color: #ff873f66; }
+.compose span:nth-child(2) { flex: 1; text-align: left; font-size: 14px; color: #d6c7be; }
+.compose b { display: grid; place-items: center; background: var(--orange); color: #241108; width: 36px; height: 36px; border-radius: 50%; }
+.find-post { position: relative; margin-block: 20px 10px; }
+.find-post svg { position: absolute; left: 13px; color: var(--muted); }
+.find-post input { padding: 12px 12px 12px 40px; background: #191614; border-radius: 12px; }
+.filters { gap: clamp(10px, 2vw, 30px); border-bottom: 1px solid var(--border); margin-bottom: 16px; flex-wrap: wrap; }
+.filters button { padding: 10px 0 12px; background: none; border: 0; border-bottom: 2px solid transparent; color: var(--muted); font-size: 13px; font-weight: 600; }
+.filters button:hover, .filters button[aria-pressed=true] { color: var(--orange); border-color: currentColor; }
+.first-post { display: grid; justify-items: center; gap: 12px; }
+.first-post svg, .directory svg { color: var(--orange); }
+.first-post h3 { color: var(--text); font-size: 23px; }
+.directory { font-size: 14px; margin-top: 16px; }
+.directory span, .post-tools { margin-left: auto; }
+.post-tools .icon-button { width: 32px; height: 34px; background: none; border: none; box-shadow: none; }
+.post-tools [aria-pressed=true] svg { fill: var(--orange); color: var(--orange); }
+.post-header .byline { min-width: 0; overflow-wrap: anywhere; }
+.post-header { flex-wrap: wrap; }
+@media (max-width: 800px) {
+  .hero p { font-size: 14px; }
+  .location-label { font-size: 9px; }
+  .filters { justify-content: space-between; gap: 5px; }
+  .filters button { font-size: 12px; }
+  .dashboard-grid > section { min-width: 0; }
+}
+.author { border: none; background: none; padding: 0; text-align: left; font-weight: 700; overflow-wrap: anywhere; }
+.author:hover { color: var(--orange); }
+.person-card { display: grid; gap: 12px; justify-items: center; text-align: center; overflow-wrap: anywhere; }
+.person-card .avatar { width: 72px; height: 72px; font-size: 22px; }
+.person-card small { color: var(--muted); }
+.person-card p { white-space: pre-wrap; line-height: 1.55; }
+.person-card .button { margin-top: 8px; }
