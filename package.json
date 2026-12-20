@@ -4,9 +4,11 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "node server.js --local",
+    "dev": "node server.js",
     "start": "node server.js",
     "build": "node scripts/build-pages.js",
+    "test": "node --test",
+    "owner": "node scripts/invite.js --owner",
     "invite": "node scripts/invite.js"
   },
   "engines": { "node": ">=22.13" }

@@ -17,7 +17,11 @@ export const offices = [
 ];
 
 export function isAdmin(person) {
-  return person?.group === 'Advisors' || (person?.group === 'DeMolays' && ['MC', 'SC'].includes(person.office));
+  return person?.access === 'owner' || person?.group === 'Advisors' || (person?.group === 'DeMolays' && ['MC', 'SC'].includes(person.office));
+}
+
+export function canModerate(person) {
+  return isAdmin(person) || person?.access === 'moderator';
 }
 
 export function officeName(person) {

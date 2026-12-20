@@ -1,29 +1,38 @@
 # Middleboro DeMolay
 
-A chapter hub with posts, a calendar, RSVPs, in-app reminders, and direct messages.
+The chapter hub uses Node.js 22.13 or later and SQLite. No npm dependencies are required. Use one always-on computer or VPS with persistent storage. The server uses the original chapter logo and orange and charcoal theme.
 
-## Run locally
+## Run the private hub with Cloudflare Tunnel
 
-Use Node.js 22.13 or later. From the repository root, run `npm run dev` and open `http://localhost:3000`. No packages are needed. Set `PORT` to use another port. Anyone who can reach this development server can create a local account with a display name, email and password of at least 12 characters. Email is not verified. Accounts have ordinary member access. Use only with trusted participants. Development data stays in `.data/local.sqlite`, separate from the chapter database. Development ignores `CHAPTER_DB`.
-
-## Create the first invite-only chapter account
-
-Use `npm start` for the invite-only server. It uses `.data/chapter.sqlite` unless `CHAPTER_DB` specifies another path.
-
-With the same `CHAPTER_DB` setting as the app, run the following command from a trusted shell, substituting the initial Master Councilor's email address.
+1. Add your domain to Cloudflare and finish the nameserver setup. Choose a hostname such as `members.example.org`. Substitute your actual hostname everywhere below. The computer hosting Node must stay online.
+2. Clone the repository on that computer and enter its directory. In a private terminal on Linux or macOS run the following. Set the email to your own address. The first command creates a protected directory. Keep this same database path for every restart and invitation.
 
 ```sh
-npm run invite -- mc@example.com DeMolays MC
+mkdir -p -m 700 "$HOME/middleboro-data"
+export CHAPTER_DB="$HOME/middleboro-data/chapter.sqlite"
+export APP_ORIGIN="https://members.example.org"
+export NODE_ENV=production
+npm run owner -- you@example.org
+npm start
 ```
 
-The command creates a pending MC account and returns a one-time invitation code that expires after seven days. Share it privately with the intended member. They open **I have an invitation** on the sign-in page, enter the matching email and code, and choose their own display name and password. This app does not send email. Chapter admins can invite additional members from the Members page.
+The owner command creates a pending owner invitation without assigning a chapter office. It prints a private, single-use code valid for seven days. Do not share the code, put it in Git, or use it as a Cloudflare credential. The app sends no email. Repeating the command before activation replaces the old code. Existing active accounts cannot be claimed with this command. Accounts from the former browser-only site do not transfer.
 
-The server stores the member role on the account and enforces it for each administrative request. Advisors, Master Councilors, and Senior Councilors can create and edit events, invite members, and assign roles. All signed-in members can view the directory, post, RSVP, and send private messages. Reminders appear in the hub for events the signed-in member has marked Going within 24 hours and again within one hour of the start.
+3. In Cloudflare Zero Trust, open **Networks → Connectors → Cloudflare Tunnels** and choose **Create a tunnel**. Select **Cloudflared**, name the tunnel, then follow the dashboard's install and service commands on the same computer as Node. Keep the tunnel token private. See the [Cloudflare Tunnel guide](https://developers.cloudflare.com/cloudflare-one/networks/connectors/cloudflare-tunnel/get-started/create-remote-tunnel/).
+4. Add a **Published application** route for your hostname. Select **HTTP** and set the service to `127.0.0.1:3000`. Save the route. No router port forwarding is needed. Keep the Node server bound to loopback. Bypass caching for this hostname and avoid caching API responses. Cloudflare terminates HTTPS. Production cookies require HTTPS and the exact configured origin.
+5. Open your public HTTPS hostname. Choose **I have an invitation**, enter your email and code, and set a display name and a unique password of at least 12 characters. Verify that **Members** shows **Owner**. Test with a second member before sharing the link.
+6. Run Node under a service manager with the same working directory, database path, origin and production setting. Keep cloudflared running as a service too. Schedule SQLite-aware backups outside the repository. Protect the host and backups because they contain chapter data and messages.
 
-The calendar uses Eastern Time. It adds a meeting at Mayflower Lodge in Middleboro on the first Wednesday of each month and at Social Harmony Lodge in Wareham on the third Monday. Both start at 6:30 PM and default to one hour. Admins can edit individual occurrences, select attire, and choose a lodge or enter a custom location.
+## Manage members
 
-## Host the members app
+Use **Members → Invite Member**. Choose the real chapter group and office. Give each person their own code privately. After activation, open **Members → pencil icon → Moderation → Moderator → Save Role**. Choose **Standard** to revoke the extra permission. Owners, advisors, MCs and SCs retain administrative powers through their roles. Only the server operator can issue owner invitations.
 
-Run `npm start` with a persistent disk, Node.js 22.13 or later, and an HTTPS reverse proxy. Set `NODE_ENV=production`, `APP_ORIGIN` to the exact public HTTPS origin, and `CHAPTER_DB` to the database path on the persistent disk. Run one application instance against that disk and configure SQLite-aware backups. Keep the database and invitation codes out of source control and outside the public assets directory.
+Moderators can pin and unpin posts and delete posts and comments. They cannot edit someone else's writing, assign roles or access other members' direct conversations. Administrators can also invite members and manage roles and events. The calendar includes the recurring Mayflower Lodge and Social Harmony Lodge meetings in Eastern Time.
 
-GitHub Pages serves static files, so it cannot run member sign-in or store chapter data. `npm run build` produces a standalone Pages version in dist. Accounts and content are stored in browser local storage. Anyone with access to the browser can inspect the data. No syncing, private storage, administrator features or reminder delivery are provided on Pages.
+## GitHub Pages
+
+GitHub Pages can serve the public landing page only. Run `npm run build` with the verified HTTPS `APP_ORIGIN` set to add the member portal link. Without it, the page directs members to their advisor. Publish only the contents of a fresh build directory to the gh-pages branch. Never publish the database, tunnel configuration or invitation codes. Cloudflare Pages alone cannot run this Node and SQLite server.
+
+## Development
+
+Run `npm test` for isolated checks. Use a separate `CHAPTER_DB` path, leave `NODE_ENV` and `APP_ORIGIN` unset, run `npm run owner -- you@example.org`, then `npm run dev`. Open http://127.0.0.1:3000. The server requires invitations in every mode.

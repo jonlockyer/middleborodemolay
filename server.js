@@ -36,4 +36,4 @@ createServer(async (request, response) => {
   } catch {
     response.writeHead(404).end('Page not found');
   }
-}).listen(port, '0.0.0.0', () => console.log(`Middleboro DeMolay is running on port ${port}`));
+}).listen(port, process.env.HOST ?? '127.0.0.1', () => console.log(`Middleboro DeMolay is running on port ${port}`));

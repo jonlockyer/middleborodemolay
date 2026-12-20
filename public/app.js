@@ -1,8 +1,10 @@
-import { browserOnly, chapter, requestApi } from './data.js';
-import { conversationKey, isAdmin, memberGroups, officeName, offices } from './members.js';
+import { chapter, requestApi } from './data.js';
+import { conversationKey, canModerate, isAdmin, memberGroups, officeName, offices } from './members.js';
 import { attireOptions, calendarDate, calendarKey, chapterInput, chapterInstant, chapterTimeZone, eventsWithMeetings, locations, scheduledEvent } from './schedule.js';
 
 const paths = {
+  save: '<path d="M5 3h14v18l-7-5-7 5Z"/>',
+  trash: '<path d="M3 6h18M9 6V3h6v3M6 6l1 15h10l1-15M10 10v7m4-7v7"/>',
   users: '<circle cx="9" cy="8" r="3"/><path d="M3 20v-2a4 4 0 0 1 4-4h4a4 4 0 0 1 4 4v2M16 5a3 3 0 0 1 0 6m5 9v-2a4 4 0 0 0-3-4"/>',
   shirt: '<path d="M8 4 3 7l2 5 3-1v9h8v-9l3 1 2-5-5-3a4 4 0 0 1-8 0Z"/>',
   home: '<path d="m3 10 9-7 9 7v9a2 2 0 0 1-2 2h-4v-7H9v7H5a2 2 0 0 1-2-2z"/>',
@@ -44,6 +46,30 @@ let month = new Date(selectedDay.getFullYear(), selectedDay.getMonth(), 1);
 let activeContact;
 let mobileConversation = false;
 let postFilter = 'all';
+let query = '';
+let saved = new Set();
+
+function savedKey() {
+  return 'middleboro.saved.' + data.memberId;
+}
+
+function feed() {
+  const term = query.trim().toLowerCase();
+  const posts = data.posts.filter(post => {
+    if (postFilter === 'saved' && !saved.has(post.id)) return false;
+    if (postFilter === 'mine' && post.author !== data.memberId) return false;
+    if (postFilter === 'pinned' && !post.pinned) return false;
+    return [member(post.author).name, post.title, post.body].some(value => value?.toLowerCase().includes(term));
+  });
+  const score = post => post.likes + post.likedBy.length + post.comments.length;
+  posts.sort((a, b) => Number(!!b.pinned) - Number(!!a.pinned) || (postFilter === 'popular' && score(b) - score(a)) || new Date(b.created) - new Date(a.created));
+  if (posts.length) return posts.map(postCard).join('');
+  const message = query.trim() ? 'No matching posts' : ({
+    saved: 'Bookmark a post to find it here', pinned: 'No pinned posts yet', mine: 'You haven’t posted yet'
+  })[postFilter] ?? 'Start the conversation';
+  return `<div class="surface empty first-post">${icon(postFilter === 'saved' ? 'save' : 'message', 28)}<h3>${message}</h3>
+    ${query.trim() || postFilter !== 'all' ? '<button class="text-link" data-action="reset-feed">See all posts</button>' : '<p>Share a chapter update, a question, or an idea.</p>'}</div>`;
+}
 let openComments = new Set();
 let toastTimer;
 
@@ -123,30 +149,27 @@ function nav() {
   return items.map(([id, label, glyph]) => `<a href="#${id}" class="nav-link ${view === id ? 'active' : ''}" ${view === id ? 'aria-current="page"' : ''} title="${label}">${icon(glyph, 21)}<span>${label}</span>${id === 'notifications' && unread ? `<small class="nav-count">${unread}</small>` : ''}</a>`).join('');
 }
 
-let localSignup = false;
-
 function showAuth(error = '') {
   dialog.replaceChildren();
   if (dialog.open) dialog.close();
-  const joining = localSignup ? location.hash !== '#login' : location.hash === '#join';
-  const registering = joining && localSignup;
+  const joining = location.hash === '#join';
   app.innerHTML = `
     <main class="auth-layout">
       <section class="surface auth-panel" aria-labelledby="auth-title">
         <span class="brand-mark"><img src="${chapterMark}" alt=""></span>
         <p class="auth-brand">Middleboro DeMolay</p>
-        <h1 id="auth-title">${registering ? 'Create a local account' : joining ? 'Activate your account' : 'Member sign-in'}</h1>
-        <p>${browserOnly ? 'Accounts and activity stay in this browser and disappear if you clear site data. Use a unique password and avoid private information.' : registering ? 'Your account stays on this server. Other members can see your display name.' : joining ? 'Use the invitation from a chapter admin.' : 'Sign in to open the chapter hub.'}</p>
-        <form class="editor" data-form="${registering ? 'register' : joining ? 'activate' : 'login'}">
+        <h1 id="auth-title">${joining ? 'Activate your account' : 'Member sign-in'}</h1>
+        <p>${joining ? 'Use the invitation from a chapter admin.' : 'Sign in to open the chapter hub.'}</p>
+        <form class="editor" data-form="${joining ? 'activate' : 'login'}">
           ${joining ? '<label>Display name<input name="name" autocomplete="name" maxlength="60" required></label>' : ''}
           <label>Email<input name="email" type="email" autocomplete="username" maxlength="254" required></label>
-          ${joining && !registering ? '<label>Invitation code<input name="code" autocomplete="off" spellcheck="false" maxlength="100" required></label>' : ''}
+          ${joining ? '<label>Invitation code<input name="code" autocomplete="off" spellcheck="false" maxlength="100" required></label>' : ''}
           <label>Password<input name="password" type="password" autocomplete="${joining ? 'new-password' : 'current-password'}" maxlength="128" ${joining ? 'minlength="12"' : ''} required></label>
           ${joining ? '<p class="form-note">Use at least 12 characters for your password.</p>' : ''}
           <p class="form-error" role="alert" ${error ? '' : 'hidden'}>${safe(error)}</p>
-          <button class="button primary">${registering ? 'Create Account' : joining ? 'Activate Account' : 'Sign In'}</button>
+          <button class="button primary">${joining ? 'Activate Account' : 'Sign In'}</button>
         </form>
-        <a class="text-link" href="${joining ? '#login' : '#join'}">${localSignup ? (joining ? 'Already have an account? Sign in' : 'Create a local account') : (joining ? 'Back to sign-in' : 'I have an invitation')} ${icon('arrow', 15)}</a>
+        <a class="text-link" href="${joining ? '#login' : '#join'}">${joining ? 'Back to sign-in' : 'I have an invitation'} ${icon('arrow', 15)}</a>
       </section>
     </main>`;
 }
@@ -154,11 +177,14 @@ function showAuth(error = '') {
 async function loadSession() {
   try {
     data = await requestApi('state');
-    localSignup = data.localSignup === true;
+    query = '';
+    postFilter = 'all';
+    saved = new Set();
+    try { saved = new Set(JSON.parse(localStorage.getItem(savedKey()) || '[]')); }
+    catch { /* Browsers may block local storage. */ }
     activeContact = contacts()[0]?.id;
     render();
   } catch (error) {
-    if (error.status === 401) localSignup = error.localSignup === true;
     showAuth(error.status === 401 ? '' : error.message);
   }
 }
@@ -196,31 +222,27 @@ function render() {
 }
 
 function homePage() {
-  const posts = [...data.posts].sort((a, b) => Number(Boolean(b.pinned)) - Number(Boolean(a.pinned)) || new Date(b.created) - new Date(a.created));
-  const visiblePosts = postFilter === 'pinned' ? posts.filter((post) => post.pinned) : posts;
   const events = upcoming().slice(0, 3);
   return `
     <section class="hero" aria-labelledby="home-title">
       <div class="hero-content">
         <div class="location-label"><span></span> MIDDLEBORO, MASSACHUSETTS</div>
-        <h1 id="home-title">Welcome back,<br><em>${safe(currentMember().name.split(/\s+/)[0])}.</em></h1>
-        <p>Stay connected with your DeMolay chapter.</p>
-        <div class="hero-actions">
-          <button class="button primary" data-action="new-post">${icon('plus', 19)} New Post</button>
-          <a class="button glass" href="#calendar">${icon('calendar', 17)} View Calendar</a>
-        </div>
+        <h1 id="home-title">Chapter <em>Hub</em></h1>
+        <p>Welcome back, ${safe(currentMember().name.split(/\s+/)[0])}.</p>
       </div>
     </section>
     <div class="dashboard-grid">
-      <section aria-labelledby="feed-heading">
-        <div class="section-heading"><h2 id="feed-heading">Chapter Feed</h2>
-          <label class="select-pill"><span class="sr-only">Filter posts</span><select id="post-filter"><option value="all" ${postFilter === 'all' ? 'selected' : ''}>Latest</option><option value="pinned" ${postFilter === 'pinned' ? 'selected' : ''}>Pinned</option></select>${icon('down', 14)}</label>
-        </div>
-        <div class="post-list">${visiblePosts.map(postCard).join('') || '<div class="surface empty">There are no posts here yet.</div>'}</div>
+      <section aria-label="Chapter feed">
+        <button class="surface compose" data-action="new-post">${avatar(currentMember())}<span>Share something with the chapter…</span><b>${icon('plus', 20)}</b></button>
+        <label class="find-post">${icon('search',18)}<input type="search" aria-label="Search posts" placeholder="Search posts or authors" id="find" value="${safe(query)}"></label>
+        <div class="filters">${Object.entries({all:'Latest', popular:'Popular', mine:'My posts', saved:'Saved', pinned:'Pinned'}).map(([key,label]) =>
+          `<button data-action="filter" data-filter="${key}" aria-pressed="${postFilter === key}">${label}</button>`).join('')}</div>
+        <div class="post-list">${feed()}</div>
       </section>
       <section aria-labelledby="upcoming-heading">
         <div class="section-heading"><h2 id="upcoming-heading">Upcoming Events</h2><a class="text-link" href="#calendar">View all ${icon('arrow', 15)}</a></div>
         <div class="surface upcoming-card">${events.length ? events.map(eventRow).join('') : '<div class="empty">No upcoming events yet.</div>'}</div>
+        <a href="#members" class="surface directory">${icon('users',22)}<strong>Chapter directory</strong><span>${data.members.length}</span>${icon('arrow',16)}</a>
         <div class="reminder-card">
           <div class="reminder-icon">${icon('bell', 20)}</div>
           <div><strong>Event reminders</strong><p>RSVP to get a heads-up before an event starts.</p></div>
@@ -239,7 +261,13 @@ function postCard(post) {
     <article class="surface post">
       <header class="post-header">
         ${avatar(author)}
-        <div class="byline"><strong>${safe(author.name)}</strong><time datetime="${post.created}">${relativeTime(post.created)}</time></div>
+        <div class="byline"><button class="author" data-action="person" data-id="${author.id}">${safe(author.name)}</button><time datetime="${post.created}">${relativeTime(post.created)}${post.edited ? ' · Edited' : ''}</time></div>
+        <div class="post-tools">
+          ${post.author === data.memberId ? `<button class="icon-button" data-action="edit-post" data-id="${post.id}" aria-label="Edit post">${icon('edit',16)}</button>` : ''}
+          ${canModerate(currentMember()) ? `<button class="icon-button" data-action="pin" data-id="${post.id}" aria-pressed="${!!post.pinned}" aria-label="${post.pinned ? 'Unpin' : 'Pin'} post">${icon('pin',16)}</button>` : ''}
+          ${post.author === data.memberId || canModerate(currentMember()) ? `<button class="icon-button" data-action="delete-post"  data-id="${post.id}" aria-label="Delete post">${icon('trash',16)}</button>` : ''}
+          <button class="icon-button" data-action="save" data-id="${post.id}" aria-pressed="${saved.has(post.id)}" aria-label="Save post">${icon('save',17)}</button>
+        </div>
         ${post.pinned ? `<span class="pinned">${icon('pin', 13)} Pinned</span>` : ''}
       </header>
       <div class="post-content">${post.title ? `<h3>${safe(post.title)}</h3>` : ''}<p>${safe(post.body)}</p></div>
@@ -248,7 +276,8 @@ function postCard(post) {
         <button class="reaction" data-action="comments" data-id="${post.id}" aria-expanded="${expanded}">${icon('message', 18)} ${post.comments.length} <span>${post.comments.length === 1 ? 'comment' : 'comments'}</span></button>
       </footer>
       ${expanded ? `<div class="comments">
-        ${post.comments.map((comment) => `<div class="comment">${avatar(member(comment.author), 'small')}<div><strong>${safe(member(comment.author).name)}</strong><p>${safe(comment.body)}</p></div></div>`).join('')}
+        ${post.comments.map((comment) => `<div class="comment">${avatar(member(comment.author), 'small')}<div><strong>${safe(member(comment.author).name)}</strong><p>${safe(comment.body)}</p></div>
+            ${comment.author === data.memberId || canModerate(currentMember()) ? `<button class="icon-button" data-action="delete-comment" data-id="${post.id}" data-comment="${comment.id}" aria-label="Delete comment">${icon('trash',15)}</button>` : ''}</div>`).join('')}
         <form class="comment-form" data-form="comment" data-id="${post.id}"><input name="body" aria-label="Comment" placeholder="Write a comment…" maxlength="500" required><button class="button primary send-button" aria-label="Send comment">${icon('send')}</button></form>
       </div>` : ''}
     </article>`;
@@ -345,8 +374,8 @@ function membersPage() {
         <div class="section-heading"><h2>${group}</h2></div>
         <div class="surface member-list">${people.map((person) => `<div class="member-row">
           ${avatar(person)}
-          <div class="member-description"><strong>${safe(person.name)}${person.id === data.memberId ? ' <small>· You</small>' : ''}</strong>${officeName(person) ? `<small>${officeName(person)}</small>` : ''}</div>
-          ${isAdmin(person) ? '<span class="pinned">Admin</span>' : ''}
+          <button class="member-description author" data-action="person" data-id="${person.id}"><strong>${safe(person.name)}${person.id === data.memberId ? ' <small>· You</small>' : ''}</strong>${officeName(person) ? `<small>${officeName(person)}</small>` : ''}</button>
+          ${canModerate(person) ? `<span class="pinned">${person.access === 'owner' ? 'Owner' : isAdmin(person) ? 'Admin' : 'Moderator'}</span>` : ''}
           ${canManage ? `<button class="icon-button" data-action="member-role" data-id="${person.id}" aria-label="Edit role for ${safe(person.name)}">${icon('edit', 17)}</button>` : ''}
         </div>`).join('') || '<p class="empty">No members in this group.</p>'}</div>
       </section>`;
@@ -374,7 +403,8 @@ function showProfile() {
   showDialog('Your profile', `
     <form class="editor" data-form="profile">
       <label>Display name<input name="name" value="${safe(profile.name)}" maxlength="60" required autofocus></label>
-      <footer><button class="button primary">Save Name</button></footer>
+      <label>Bio <small>· Visible to members</small><textarea name="bio" maxlength="160" placeholder="Interests, projects, or a favorite quote">${safe(profile.bio)}</textarea></label>
+      <footer><button class="button primary">Save profile</button></footer>
     </form>
     <div class="profile-actions"><button class="button secondary" data-action="logout">Sign Out</button></div>`);
 }
@@ -408,17 +438,18 @@ function showRoleForm(person) {
       <label ${person.group === 'DeMolays' ? '' : 'hidden'}>DeMolay office<select name="office">
         <option value="">No office</option>${offices.map(([id, name]) => option(id, name, person.office)).join('')}
       </select></label>
-      <p class="form-note">Advisors, MCs, and SCs can manage the calendar and member roles.</p>
+      ${person.access === 'owner' ? '' : `<label>Moderation<select name="moderator"><option value="no">Standard</option><option value="yes" ${person.access === 'moderator' ? 'selected' : ''}>Moderator</option></select></label>`}
+      <p class="form-note">Moderators can pin posts and remove posts and comments. Owners, advisors, MCs and SCs also manage members and events.</p>
       <footer><button type="button" class="button secondary" data-action="close">Cancel</button><button class="button primary">Save Role</button></footer>
     </form>`);
 }
 
-function showPostForm() {
-  showDialog('New Post', `
-    <form class="editor" data-form="post">
-      <label>Title <small>(optional)</small><input name="title" maxlength="100" placeholder="Give your post a title"></label>
-      <label>Post<textarea name="body" maxlength="2000" placeholder="Share an update with your chapter…" required autofocus></textarea></label>
-      <footer><button type="button" class="button secondary" data-action="close">Cancel</button><button class="button primary">Publish Post</button></footer>
+function showPostForm(post) {
+  showDialog(post ? 'Edit post' : 'New post', `
+    <form class="editor" data-form="post" data-id="${post?.id ?? ''}">
+      <label>Title <small>(optional)</small><input name="title" maxlength="100" value="${safe(post?.title ?? '')}" placeholder="Give your post a title"></label>
+      <label>Post<textarea name="body" maxlength="2000" placeholder="Share an update with your chapter…" required autofocus>${safe(post?.body ?? '')}</textarea></label>
+      <footer><button type="button" class="button secondary" data-action="close">Cancel</button><button class="button primary">${post ? 'Save changes' : 'Publish post'}</button></footer>
     </form>`);
 }
 
@@ -555,7 +586,67 @@ document.addEventListener('click', (event) => {
   const post = data.posts.find((item) => item.id === id);
 
   switch (action) {
+    case 'filter':
+    case 'reset-feed':
+      postFilter = button.dataset.filter ?? 'all';
+      if (action === 'reset-feed') query = '';
+      render();
+      break;
+    case 'save': {
+      const next = new Set(saved);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      try { localStorage.setItem(savedKey(), JSON.stringify([...next])); }
+      catch { flash('Enable browser storage to save posts.'); break; }
+      saved = next;
+      render();
+      flash(saved.has(id) ? 'Saved on this device.' : 'Removed from saved posts.');
+      break;
+    }
+    case 'edit-post': showPostForm(post); break;
+    case 'pin':
+      perform(() => commitChange({ type: 'pin', id, pinned: !post.pinned }));
+      break;
+    case 'delete-comment':
+      if (window.confirm('Delete this comment?')) {
+        perform(() => commitChange({ type: 'delete-comment', id, commentId: button.dataset.comment }));
+      }
+      break;
+    case 'delete-post':
+      showDialog('Delete post?', `<div class="editor"><p>This will also remove all comments on this post.</p><footer>
+        <button class="button secondary" data-action="close">Cancel</button>
+        <button class="button primary" data-action="confirm-delete" data-id="${id}">Delete post</button></footer></div>`);
+      break;
+    case 'confirm-delete':
+      perform(async () => {
+        await commitChange({ type: 'delete-post', id });
+        dialog.close();
+        flash('Post deleted.');
+      });
+      break;
     case 'new-post': showPostForm(); break;
+    case 'person': {
+      const person = member(id);
+      const count = data.posts.filter(item => item.author === id).length;
+      showDialog('Member profile', `
+        <div class="person-card">
+          ${avatar(person)}
+          <h3>${safe(person.name)}</h3>
+          <small>${safe(officeName(person) || person.group)} · ${count} ${count === 1 ? 'post' : 'posts'}</small>
+          ${person.bio ? `<p>${safe(person.bio)}</p>` : ''}
+          ${id === data.memberId ? '<button class="button primary" data-action="profile">Edit profile</button>' :
+            `<button class="button primary" data-action="write" data-id="${id}">${icon('message',18)} Message</button>`}
+        </div>`);
+      break;
+    }
+    case 'write':
+      dialog.close();
+      activeContact = id;
+      mobileConversation = true;
+      view = 'messages';
+      location.hash = 'messages';
+      render();
+      break;
     case 'profile': showProfile(); break;
     case 'invite-member': showInviteForm(); break;
     case 'logout':
@@ -642,19 +733,20 @@ document.addEventListener('change', (event) => {
   if (field.name === 'group') {
     field.form.elements.office.closest('label').hidden = field.value !== 'DeMolays';
   }
-  if (event.target.id !== 'post-filter') return;
-  postFilter = event.target.value;
-  render();
-  app.querySelector('#post-filter').focus({ preventScroll: true });
 });
 
 document.addEventListener('input', (event) => {
   event.target.setCustomValidity?.('');
   if (event.target.name === 'start') event.target.form.elements.end.setCustomValidity('');
+  if (event.target.id === 'find') {
+    query = event.target.value;
+    app.querySelector('.post-list').innerHTML = feed();
+    return;
+  }
   if (event.target.id !== 'contact-search') return;
-  const query = event.target.value.trim().toLowerCase();
+  const contactQuery = event.target.value.trim().toLowerCase();
   const contacts = [...app.querySelectorAll('.contact')];
-  contacts.forEach((contact) => { contact.hidden = !contact.dataset.name.includes(query); });
+  contacts.forEach((contact) => { contact.hidden = !contact.dataset.name.includes(contactQuery); });
   app.querySelector('#no-results').hidden = contacts.some((contact) => !contact.hidden);
 });
 
@@ -673,7 +765,7 @@ document.addEventListener('submit', (event) => {
   const type = form.dataset.form;
   const id = form.dataset.id;
 
-  if (type === 'login' || type === 'activate' || type === 'register') {
+  if (type === 'login' || type === 'activate') {
     perform(async () => {
       await requestApi(type, { email: input('email'), code: input('code'), password: values.get('password'), name: input('name') });
       history.replaceState(null, '', location.pathname + location.search);
@@ -693,7 +785,7 @@ document.addEventListener('submit', (event) => {
         if (type === 'invite') {
           showInvitation(await requestApi('invite', { email: input('email'), group, office }));
         } else {
-          await commitChange({ type, id, group, office });
+          await commitChange({ type, id, group, office, moderator: values.has('moderator') ? input('moderator') === 'yes' : undefined });
           dialog.close();
           flash('Role saved.');
         }
@@ -703,18 +795,18 @@ document.addEventListener('submit', (event) => {
     case 'profile':
       if (!requireText('name')) return;
       perform(async () => {
-        await commitChange({ type, name: input('name') });
+        await commitChange({ type, name: input('name'), bio: input('bio') });
         dialog.close();
-        flash('Name saved.');
+        flash('Profile saved.');
       }, form);
       break;
     case 'post':
       if (!requireText('body')) return;
       perform(async () => {
-        postFilter = 'all';
-        await commitChange({ type, title: input('title'), body: input('body') });
+        if (!id) { postFilter = 'all'; query = ''; }
+        await commitChange({ type: id ? 'edit-post' : type, id, title: input('title'), body: input('body') });
         dialog.close();
-        flash('Post published.');
+        flash(id ? 'Changes saved.' : 'Post published.');
       }, form);
       break;
     case 'comment':

@@ -1,28 +1,32 @@
-import { createHash } from 'node:crypto';
-import { cp, mkdir, readFile, readdir, writeFile } from 'node:fs/promises';
-import { join, relative, resolve } from 'node:path';
+import { cp, mkdir, readFile, writeFile } from 'node:fs/promises';
+import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const source = fileURLToPath(new URL('../public', import.meta.url));
 const output = resolve(process.argv[2] ?? 'dist');
-const files = (await readdir(source, { recursive: true, withFileTypes: true }))
-  .filter((entry) => entry.isFile())
-  .map((entry) => join(relative(source, entry.parentPath), entry.name))
-  .sort();
-const hash = createHash('sha256');
-for (const name of files) {
-  const bytes = await readFile(join(source, name));
-  hash.update(`${name}\0${bytes.length}\0`).update(bytes);
+const origin = process.env.APP_ORIGIN;
+if (origin && (!origin.startsWith('https://') || new URL(origin).origin !== origin)) {
+  throw new Error('Use an HTTPS origin with no path or trailing slash.');
 }
 
-const release = `site/${hash.digest('hex').slice(0, 16)}`;
-const versioned = join(output, release);
-await mkdir(versioned, { recursive: true });
-await cp(source, versioned, { recursive: true, filter: (path) => path !== join(source, 'index.html') });
-const html = await readFile(join(source, 'index.html'), 'utf8');
-await writeFile(
-  join(output, 'index.html'),
-  html.replace('<html ', '<html data-browser-only ').replace(/(href|src)="\.\//g, `$1="./${release}/`)
-);
+// GitHub Pages is public. Include only the chapter artwork, CSS and landing page.
+await mkdir(output, { recursive: true });
+for (const asset of ['styles.css', 'assets/chapter-mark.webp', 'assets/chapter-lodge.webp']) {
+  await cp(join(source, asset), join(output, asset));
+}
+const template = await readFile(join(source, 'index.html'), 'utf8');
+const body = `<body>
+  <main class="auth-layout">
+    <section class="surface auth-panel">
+      <span class="brand-mark"><img src="./assets/chapter-mark.webp" alt=""></span>
+      <p class="auth-brand">Middleboro, Massachusetts</p>
+      <h1>Middleboro DeMolay</h1>
+      <p>Chapter members can share updates, see upcoming meetings and stay in touch through our private chapter hub.</p>
+      ${origin ? `<a class="button primary" style="margin-top:20px" href="${origin}">Open member portal →</a>` : '<p style="margin-top:20px">Ask a chapter advisor for the private sign-in link and your invitation code.</p>'}
+    </section>
+  </main>
+</body>
+</html>`;
+await writeFile(join(output, 'index.html'), template.split('<body>')[0].replace(/  <script.*<\/script>\n/, '') + body);
 await writeFile(join(output, '.nojekyll'), '');
-console.log(`Built ${release} in ${output}`);
+console.log(`Built public chapter page in ${output}`);

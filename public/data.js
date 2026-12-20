@@ -1,8 +1,6 @@
-export const browserOnly = document.documentElement.hasAttribute("data-browser-only");
 export const chapter = { id: 'chapter', name: 'Middleboro Chapter' };
 
 export async function requestApi(path, body) {
-  if (browserOnly) return (await import("./browser.js")).browserRequest(path, body);
   const options = body === undefined ? {} : {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -13,7 +11,7 @@ export async function requestApi(path, body) {
   if (!json) throw new Error('The chapter server is unavailable.');
   const result = await response.json();
   if (!response.ok) {
-    throw Object.assign(new Error(result.error), { status: response.status, localSignup: result.localSignup });
+    throw Object.assign(new Error(result.error), { status: response.status });
   }
   return result;
 }
