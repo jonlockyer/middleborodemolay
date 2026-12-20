@@ -16,16 +16,8 @@ export const offices = [
   ['standard-bearer', 'Standard Bearer']
 ];
 
-export const demoMembers = [
-  { id: 'me', name: 'Alex Morgan', initials: 'AM', color: 'orange', group: 'DeMolays', office: 'MC' },
-  { id: 'cam', name: 'Cameron Hill', initials: 'CH', color: 'purple', group: 'DeMolays', office: 'SC' },
-  { id: 'jordan', name: 'Jordan Lee', initials: 'JL', color: 'green', group: 'DeMolays', office: 'JD' },
-  { id: 'matt', name: 'Matthew Reed', initials: 'MR', color: 'blue', group: 'Advisors', office: '' },
-  { id: 'sam', name: 'Sam Parker', initials: 'SP', color: 'green', group: 'Parents', office: '' }
-];
-
 export function isAdmin(person) {
-  return person.group === 'Advisors' || (person.group === 'DeMolays' && ['MC', 'SC'].includes(person.office));
+  return person?.group === 'Advisors' || (person?.group === 'DeMolays' && ['MC', 'SC'].includes(person.office));
 }
 
 export function officeName(person) {

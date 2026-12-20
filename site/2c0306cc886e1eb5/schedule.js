@@ -64,7 +64,7 @@ export function meetingsForMonth(date) {
 }
 
 export function scheduledEvent(id) {
-  const match = /^preset-(mayflower|social-harmony)-(\d{4})-(\d{2})$/.exec(id);
+  const match = /^preset-(mayflower|social-harmony)-([1-9]\d{3})-(0[1-9]|1[0-2])$/.exec(id);
   return match ? meetingForMonth(meetings.find((preset) => preset.id === match[1]), Number(match[2]), Number(match[3]) - 1) : undefined;
 }
 
