@@ -26,4 +26,4 @@ The calendar uses Eastern Time. It adds a meeting at Mayflower Lodge in Middlebo
 
 Run `npm start` with a persistent disk, Node.js 22.13 or later, and an HTTPS reverse proxy. Set `NODE_ENV=production`, `APP_ORIGIN` to the exact public HTTPS origin, and `CHAPTER_DB` to the database path on the persistent disk. Run one application instance against that disk and configure SQLite-aware backups. Keep the database and invitation codes out of source control and outside the public assets directory.
 
-GitHub Pages serves static files, so it cannot run member sign-in or store chapter data. `npm run build` produces only front-end assets and still needs the member API to function.
+GitHub Pages serves static files, so it cannot run member sign-in or store chapter data. `npm run build` produces a standalone Pages version in dist. Accounts and content are stored in browser local storage. Anyone with access to the browser can inspect the data. No syncing, private storage, administrator features or reminder delivery are provided on Pages.

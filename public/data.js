@@ -1,6 +1,8 @@
+export const browserOnly = document.documentElement.hasAttribute("data-browser-only");
 export const chapter = { id: 'chapter', name: 'Middleboro Chapter' };
 
 export async function requestApi(path, body) {
+  if (browserOnly) return (await import("./browser.js")).browserRequest(path, body);
   const options = body === undefined ? {} : {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },

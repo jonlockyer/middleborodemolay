@@ -1,4 +1,4 @@
-import { chapter, requestApi } from './data.js';
+import { browserOnly, chapter, requestApi } from './data.js';
 import { conversationKey, isAdmin, memberGroups, officeName, offices } from './members.js';
 import { attireOptions, calendarDate, calendarKey, chapterInput, chapterInstant, chapterTimeZone, eventsWithMeetings, locations, scheduledEvent } from './schedule.js';
 
@@ -136,7 +136,7 @@ function showAuth(error = '') {
         <span class="brand-mark"><img src="${chapterMark}" alt=""></span>
         <p class="auth-brand">Middleboro DeMolay</p>
         <h1 id="auth-title">${registering ? 'Create a local account' : joining ? 'Activate your account' : 'Member sign-in'}</h1>
-        <p>${registering ? 'Your account stays on this server. Other members can see your display name.' : joining ? 'Use the invitation from a chapter admin.' : 'Sign in to open the chapter hub.'}</p>
+        <p>${browserOnly ? 'Accounts and activity stay in this browser and disappear if you clear site data. Use a unique password and avoid private information.' : registering ? 'Your account stays on this server. Other members can see your display name.' : joining ? 'Use the invitation from a chapter admin.' : 'Sign in to open the chapter hub.'}</p>
         <form class="editor" data-form="${registering ? 'register' : joining ? 'activate' : 'login'}">
           ${joining ? '<label>Display name<input name="name" autocomplete="name" maxlength="60" required></label>' : ''}
           <label>Email<input name="email" type="email" autocomplete="username" maxlength="254" required></label>

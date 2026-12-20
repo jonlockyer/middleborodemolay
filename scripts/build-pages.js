@@ -22,7 +22,7 @@ await cp(source, versioned, { recursive: true, filter: (path) => path !== join(s
 const html = await readFile(join(source, 'index.html'), 'utf8');
 await writeFile(
   join(output, 'index.html'),
-  html.replace(/(href|src)="\.\//g, `$1="./${release}/`)
+  html.replace('<html ', '<html data-browser-only ').replace(/(href|src)="\.\//g, `$1="./${release}/`)
 );
 await writeFile(join(output, '.nojekyll'), '');
 console.log(`Built ${release} in ${output}`);
