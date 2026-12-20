@@ -1,4 +1,4 @@
-import { chapter, requestApi } from './data.js';
+import { chapter, preview, requestApi } from './data.js';
 import { conversationKey, canModerate, isAdmin, memberGroups, officeName, offices } from './members.js';
 import { attireOptions, calendarDate, calendarKey, chapterInput, chapterInstant, chapterTimeZone, eventsWithMeetings, locations, scheduledEvent } from './schedule.js';
 
@@ -180,7 +180,7 @@ async function loadSession() {
     query = '';
     postFilter = 'all';
     saved = new Set();
-    try { saved = new Set(JSON.parse(localStorage.getItem(savedKey()) || '[]')); }
+    try { if (!preview) saved = new Set(JSON.parse(localStorage.getItem(savedKey()) || '[]')); }
     catch { /* Browsers may block local storage. */ }
     activeContact = contacts()[0]?.id;
     render();
@@ -206,6 +206,7 @@ function render() {
       </div>
     </aside>
     <div class="workspace">
+      ${preview ? '<div class="preview-label">Read-only demo · All people and activity are fictional</div>' : ''}
       <header class="topbar">
         <div class="topbar-inner">
           <a href="#home" class="mobile-brand" aria-label="Middleboro DeMolay home"><img src="${chapterMark}" alt=""></a>
@@ -272,7 +273,7 @@ function postCard(post) {
       </header>
       <div class="post-content">${post.title ? `<h3>${safe(post.title)}</h3>` : ''}<p>${safe(post.body)}</p></div>
       <footer class="post-actions">
-        <button class="reaction ${liked ? 'liked' : ''}" data-action="like" data-id="${post.id}" aria-pressed="${liked}" aria-label="Like, ${likeCount} likes">${icon('heart', 18)} ${likeCount}</button>
+        <button class="reaction ${liked ? 'liked' : ''}" data-action="like" ${preview ? 'disabled' : ''} data-id="${post.id}" aria-pressed="${liked}" aria-label="Like, ${likeCount} likes">${icon('heart', 18)} ${likeCount}</button>
         <button class="reaction" data-action="comments" data-id="${post.id}" aria-expanded="${expanded}">${icon('message', 18)} ${post.comments.length} <span>${post.comments.length === 1 ? 'comment' : 'comments'}</span></button>
       </footer>
       ${expanded ? `<div class="comments">
@@ -582,6 +583,7 @@ document.addEventListener('click', (event) => {
   const button = event.target.closest('[data-action]');
   if (!data || !button) return;
   const { action, id } = button.dataset;
+  if (preview && !['filter', 'reset-feed', 'comments', 'person', 'write', 'close', 'event', 'prev-month', 'next-month', 'today', 'day', 'contact', 'back-messages', 'notice'].includes(action)) return;
   const chapterEvent = eventById(id);
   const post = data.posts.find((item) => item.id === id);
 
@@ -712,7 +714,7 @@ document.addEventListener('click', (event) => {
       const notice = reminders().find((item) => item.id === id);
       if (!notice) break;
       showEvent(eventById(notice.eventId));
-      perform(() => commitChange({ type: 'notice', id }));
+      if (!preview) perform(() => commitChange({ type: 'notice', id }));
       break;
     }
     case 'read-all':
@@ -754,6 +756,7 @@ document.addEventListener('submit', (event) => {
   const form = event.target;
   if (!form.dataset.form) return;
   event.preventDefault();
+  if (preview) return;
   const values = new FormData(form);
   const input = (name) => String(values.get(name) ?? '').trim();
   const requireText = (name) => {

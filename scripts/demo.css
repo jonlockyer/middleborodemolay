@@ -1,0 +1,8 @@
+[data-action="new-post"], .post-tools, [data-action="delete-comment"],
+[data-action="rsvp"], [data-action="profile"], .message-form, .comment-form,
+[data-filter="saved"], .event-details footer, .attendance span { display: none !important; }
+[data-action="like"] { pointer-events: none; }
+.preview-label {
+  display: block; padding: 10px 14px; text-align: center;
+  background: #382216; color: #ffb786; font-size: 13px; line-height: 1.4;
+}

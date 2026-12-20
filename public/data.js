@@ -1,3 +1,4 @@
+export const preview = false;
 export const chapter = { id: 'chapter', name: 'Middleboro Chapter' };
 
 export async function requestApi(path, body) {

@@ -36,3 +36,5 @@ GitHub Pages can serve the public landing page only. Run `npm run build` with th
 ## Development
 
 Run `npm test` for isolated checks. Use a separate `CHAPTER_DB` path, leave `NODE_ENV` and `APP_ORIGIN` unset, run `npm run owner -- you@example.org`, then `npm run dev`. Open http://127.0.0.1:3000. The server requires invitations in every mode.
+
+The unlisted `/demo/` path in the Pages build uses fictional, read-only data. It does not connect to the chapter API. Anyone with the link can view it.

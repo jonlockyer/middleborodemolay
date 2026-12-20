@@ -30,3 +30,15 @@ const body = `<body>
 await writeFile(join(output, 'index.html'), template.split('<body>')[0].replace(/  <script.*<\/script>\n/, '') + body);
 await writeFile(join(output, '.nojekyll'), '');
 console.log(`Built public chapter page in ${output}`);
+
+// The unlisted preview reuses the UI with a separate, read-only data module.
+const demo = join(output, 'demo');
+await mkdir(demo, { recursive: true });
+for (const file of ['app.js', 'members.js', 'schedule.js', 'styles.css', 'assets/chapter-mark.webp', 'assets/chapter-lodge.webp']) {
+  await cp(join(source, file), join(demo, file));
+}
+await cp(new URL('./demo-data.js', import.meta.url), join(demo, 'data.js'));
+await writeFile(join(demo, 'index.html'), template
+  .replace('<head>', '<head>\n  <meta name="robots" content="noindex,nofollow">\n  <link rel="stylesheet" href="./demo.css">')
+  .replace('· Chapter Hub', '· Read-only demo'));
+await cp(new URL('./demo.css', import.meta.url), join(demo, 'demo.css'));
