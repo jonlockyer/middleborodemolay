@@ -8,8 +8,43 @@
   <title>Middleboro DeMolay · Chapter Hub</title>
   <link rel="icon" href="./assets/chapter-mark.webp">
   <link rel="stylesheet" href="./styles.css">
+  <script type="module" src="./intro.js"></script>
 </head>
 <body>
+  <div id="intro" role="status" aria-label="Opening Middleboro DeMolay">
+    <div class="mural" aria-hidden="true">
+      <svg viewBox="0 0 600 440" fill="none">
+        <defs>
+          <filter id="spray" x="-12%" y="-20%" width="124%" height="150%">
+            <feTurbulence type="fractalNoise" baseFrequency=".07 .32" numOctaves="3" result="noise"/>
+            <feDisplacementMap in="SourceGraphic" in2="noise" scale="30"/>
+          </filter>
+          <pattern id="screen" width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="rotate(30)">
+            <circle cx="4" cy="4" r="2.2" fill="#100e0d"/>
+          </pattern>
+        </defs>
+        <g class="swipe">
+          <path filter="url(#spray)" fill="#ff873f" d="M48 246 367 49 193 178 556 38 432 129 584 85 123 323 217 242 19 305 178 209Z"/>
+          <path fill="url(#screen)" d="M40 177 493 83 445 147 565 110 155 307 142 253 46 301Z"/>
+        </g>
+        <g class="flick" stroke="#ff873f" stroke-linecap="round">
+          <path stroke-width="4" d="M80 162 256 72M425 235l91-52M377 271l86-45M103 259l-62 28"/>
+          <path stroke-width="10" d="M76 208l-20 13m412-12 21-8M122 145l-6 2m391 9 3-3"/>
+          <path stroke-width="5" d="M92 128h1m78 7h1m-93 102h1m35 68h1m319-64h1m104-74h1m-69-108h1M156 83h1"/>
+        </g>
+        <path class="drips" fill="#ff873f" d="M123 258v75q3 14 6 0v-73m7-5v33q2 12 4 0v-34m340-102v104q3 14 6 0V147m8 0v49q2 10 4 0v-54"/>
+        <g stroke="#fff4e5" stroke-linecap="round" stroke-linejoin="round">
+          <path class="scrawl" pathLength="1" stroke-width="6" d="m197 102-38-43 46 11 7-48 27 37 32-37-14 57-60 23m10 9 50-19"/>
+          <path class="scrawl" pathLength="1" stroke-width="5" d="m440 211 45 49m-53 3 59-54m-55 48 38-28M91 213q-6-63 44-52l-13-15m13 15-23 12"/>
+          <path class="underline" pathLength="1" stroke-width="5" d="M181 418q126-37 263-28l-215 36q58-12 134-10"/>
+        </g>
+      </svg>
+      <img src="./assets/chapter-mark.webp" alt="" fetchpriority="high">
+      <strong>Middleboro</strong><em>DeMolay</em>
+    </div>
+    <button type="button">Skip intro</button>
+  </div>
+  
   <main class="auth-layout">
     <section class="surface auth-panel">
       <span class="brand-mark"><img src="./assets/chapter-mark.webp" alt=""></span>

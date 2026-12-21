@@ -541,3 +541,64 @@ body { background: radial-gradient(#ffad8010 1px, transparent 1px) 0 0/6px 6px, 
   .page-heading::before { opacity: .23; background-size: 165px auto; }
   .top-actions time { display: none; }
 }
+
+/* Spray, stamp, sign, then wipe away. */
+#intro {
+  position: fixed; inset: 0; z-index: 100; display: grid; place-items: center;
+  overflow: hidden; background: radial-gradient(ellipse at center, #33201680, transparent 68%),
+    radial-gradient(#ffc29a16 1px, transparent 1px) 0 0 / 6px 6px, var(--bg);
+}
+#intro button {
+  position: absolute; bottom: max(16px, env(safe-area-inset-bottom)); right: 18px;
+  border: 0; background: transparent; padding: 14px; color: #d6c7be; font-size: 13px;
+}
+#intro button:hover { color: var(--orange); }
+.mural { position: relative; width: min(98vw, 96dvh, 660px); aspect-ratio: 600 / 440; container-type: inline-size; }
+.mural svg { width: 100%; position: absolute; inset: 0; }
+.mural img {
+  position: absolute; width: 33%; left: 33.5%; top: 11%; transform: rotate(-6deg);
+  filter: drop-shadow(5px 7px 0 #100e0d) drop-shadow(-2px -2px 0 #fff4e5);
+}
+.mural strong, .mural em { position: absolute; width: 100%; text-align: center; text-shadow: 3px 5px #100e0d; }
+.mural strong { top: 54%; text-transform: uppercase; transform: rotate(-4deg); font: 400 11cqw/1 var(--type); }
+.mural em { top: 65%; transform: rotate(-7deg); color: var(--orange); font: 400 13cqw/1 var(--tag); }
+@media (prefers-reduced-motion: no-preference) {
+  .swipe { animation: spray-across .45s ease-out both; }
+  .flick { transform-origin: center; animation: scatter .42s .14s both; }
+  .mural img { animation: stamp .44s .18s both; }
+  .drips { transform-origin: center 42%; animation: drip .87s .28s both; }
+  .scrawl, .underline { stroke-dasharray: 1; animation: draw-tag .48s .38s ease-out both; }
+  .mural strong { animation: rise .34s .4s both; }
+  .mural em { animation: spray-across .42s .58s both; }
+  .underline { animation-delay: .84s; animation-duration: .4s; }
+  #intro.depart { animation: clear-wall .38s cubic-bezier(.65,0,.35,1) both; }
+  dialog[open] { animation: rise .22s ease-out; }
+  dialog[open]::backdrop { animation: shade .2s; }
+  #toast span { animation: rise .24s ease-out; }
+  .arrive .hero, .arrive .page-heading, .arrive .dashboard-grid > section,
+  .arrive .calendar-layout, .arrive .messages-layout, .arrive .member-groups > section,
+  .arrive .notices, .arrive .push-panel { animation: rise .34s ease-out backwards; }
+  .arrive .dashboard-grid > section, .arrive .member-groups > section:nth-child(2) { animation-delay: .07s; }
+  .arrive .dashboard-grid > section + section, .arrive .member-groups > section:nth-child(3) { animation-delay: .13s; }
+  .arrive .page-heading h1::after { animation: spray-across .32s .12s backwards; }
+  .brand-mark img, .nav-link, .event-row, .tour { transition: transform .2s ease, background-color .2s; }
+  .brand:hover img, .tour:hover { transform: rotate(-6deg) scale(1.06); }
+  .event-row:hover { transform: translateX(3px); }
+  .pop svg { animation: punch .36s ease-out; }
+  .pop { position: relative; }
+  .pop::after { content: ''; position: absolute; inset: 0; border: 2px solid var(--orange); border-radius: inherit; pointer-events: none; animation: scatter .38s both; }
+  .slide-month { animation: month-turn .26s ease-out; }
+  .added { animation: rise .28s ease-out; }
+}
+@media (prefers-reduced-motion: reduce) { #intro { display: none; } }
+@keyframes spray-across { from { clip-path: polygon(-25% 0,-5% 0,-23% 100%,-25% 100%); } to { clip-path: polygon(-25% 0,130% 0,110% 100%,-25% 100%); } }
+@keyframes draw-tag { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
+@keyframes drip { from { transform: scaleY(.05); opacity: 0; } 35% { opacity: 1; } }
+@keyframes stamp { from { opacity: 0; transform: scale(1.7) rotate(14deg); } 55% { opacity: 1; transform: scale(.91) rotate(-10deg); } 78% { transform: scale(1.05) rotate(-5deg); } }
+@keyframes scatter { from { scale: .65; opacity: 0; } 35% { opacity: 1; } to { scale: 1.22; opacity: 0; } }
+@keyframes clear-wall { from { clip-path: polygon(-35% 0,100% 0,100% 100%,-35% 100%); } to { clip-path: polygon(135% 0,135% 0,135% 100%,100% 100%); } }
+@keyframes rise { from { opacity: 0; translate: 0 16px; } }
+@keyframes shade { from { opacity: 0; } }
+@keyframes punch { 45% { scale: 1.45; rotate: -12deg; } }
+@keyframes month-turn { from { opacity: .25; translate: var(--direction, 16px) 0; } }
+@media (scripting: none) { #intro { display: none; } }
