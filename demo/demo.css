@@ -1,5 +1,5 @@
 [data-action="new-post"], .post-tools, [data-action="delete-comment"],
-[data-action="rsvp"], [data-action="profile"], .message-form, .comment-form,
+[data-action="profile"], .message-form, .comment-form,
 [data-filter="saved"], .event-details footer, .attendance span { display: none !important; }
 [data-action="like"] { pointer-events: none; }
 .preview-label {

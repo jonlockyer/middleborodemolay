@@ -288,7 +288,7 @@ function eventRow(event) {
   return `<button class="event-row" data-action="event" data-id="${event.id}">
     <span class="date-tile"><small>${eventFormat(event.start, { month: 'short' })}</small><strong>${eventFormat(event.start, { day: 'numeric' })}</strong></span>
     <span class="event-summary"><strong>${safe(event.title)}</strong><small>${eventFormat(event.start, { weekday: 'short' })} · ${clock(event.start, chapterTimeZone)}${event.location ? ` · ${safe(event.location)}` : ''}</small></span>
-    ${attendance(event) ? `<span class="going-indicator" title="Going">${icon('check', 17)}</span>` : icon('chevron', 17)}
+    ${attendance(event) ? `<span class="going-indicator" title="Going">${icon('check', 17)}</span>` : event.declined?.includes(data.memberId) ? '<small class="decline">Not going</small>' : icon('chevron', 17)}
   </button>`;
 }
 
@@ -357,11 +357,61 @@ function messagesPage() {
     </div>`;
 }
 
+function pushPanel() {
+  if (preview) return '';
+  const supported = 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
+  const enabled = data.push?.enabled;
+  let hint = 'Alerts for events you’re going to, 24 hours, 1 hour and 15 minutes before start. Re-enable after signing in again.';
+  let available = true;
+  if (!data.push?.publicKey) {
+    hint = 'Device alerts require the HTTPS chapter site.';
+    available = false;
+  } else if (!supported) {
+    hint = 'Use a push-capable browser. On iPhone, add the site to your Home Screen and open it from there.';
+    available = false;
+  } else if (Notification.permission === 'denied') {
+    hint = 'Allow notifications in your browser settings to receive alerts.';
+    available = false;
+  }
+  return `<div class="surface push-panel"><strong>${icon('bell',18)} Device reminders</strong><p>${hint}</p>
+    ${available || enabled ? `<button class="button secondary" data-action="push">${enabled ? 'Turn off alerts' : 'Enable alerts'}</button>` : ''}
+    <span role="status"></span></div>`;
+}
+
+async function togglePush(button) {
+  const panel = button.closest('.push-panel');
+  button.disabled = true;
+  try {
+    let subscription = null;
+    if (!data.push.enabled) {
+      if (await Notification.requestPermission() !== 'granted') throw new Error('Notification permission was not granted.');
+      await navigator.serviceWorker.register('/sw.js');
+      const registration = await navigator.serviceWorker.ready;
+      const manager = registration.pushManager;
+      const old = await manager.getSubscription();
+      if (old) await old.unsubscribe();
+      subscription = await manager.subscribe({ userVisibleOnly: true, applicationServerKey: data.push.publicKey });
+    }
+    data.push = await requestApi('push', { subscription });
+    if (!subscription && 'serviceWorker' in navigator) {
+      const registration = await navigator.serviceWorker.getRegistration();
+      const old = await registration?.pushManager?.getSubscription();
+      await old?.unsubscribe();
+    }
+    panel.outerHTML = pushPanel();
+    render();
+  } catch (error) {
+    panel.querySelector('[role=status]').textContent = error.message;
+    button.disabled = false;
+  }
+}
+
 function notificationsPage() {
   return `
     <div class="page-heading"><div><h1>Notifications</h1><p>Reminders for events you’re going to.</p></div>${reminders().some((notice) => !notice.read) ? `<button class="button secondary" data-action="read-all">${icon('check', 18)} Mark all as read</button>` : ''}</div>
+    ${pushPanel()}
     <section class="surface notices" aria-label="Event reminders">
-      ${reminders().length ? reminders().map((notice) => `<button class="notice ${notice.read ? '' : 'unread'}" data-action="notice" data-id="${notice.id}"><span class="reminder-icon">${icon('bell', 20)}</span><span><strong>${safe(notice.title)}</strong><small>${notice.lead === 'hour' ? 'Starts within an hour' : 'Starts within a day'} · ${relativeTime(notice.created)}</small></span>${icon('chevron', 18)}</button>`).join('') : `<div class="notification-empty"><span class="reminder-icon">${icon('bell', 25)}</span><h2>You’re all caught up</h2><p>Reminders appear here within 24 hours and again within an hour of events you RSVP to.</p><a class="button secondary" href="#calendar">View Calendar ${icon('arrow', 17)}</a></div>`}
+      ${reminders().length ? reminders().map((notice) => `<button class="notice ${notice.read ? '' : 'unread'}" data-action="notice" data-id="${notice.id}"><span class="reminder-icon">${icon('bell', 20)}</span><span><strong>${safe(notice.title)}</strong><small>${notice.lead === 'soon' ? '15-minute reminder' : notice.lead === 'hour' ? '1-hour reminder' : '24-hour reminder'} · ${relativeTime(notice.created)}</small></span>${icon('chevron', 18)}</button>`).join('') : `<div class="notification-empty"><span class="reminder-icon">${icon('bell', 25)}</span><h2>You’re all caught up</h2><p>Reminders appear here for events marked Going at 24 hours, 1 hour and 15 minutes before start.</p><a class="button secondary" href="#calendar">View Calendar ${icon('arrow', 17)}</a></div>`}
     </section>`;
 }
 
@@ -482,7 +532,9 @@ function showEvent(event) {
   if (!event) return;
   const past = new Date(event.end) <= new Date();
   const started = new Date(event.start) <= new Date();
-  const label = attendance(event) ? 'Going' : 'Mark as Going';
+  const declined = event.declined ?? [];
+  const response = attendance(event) ? 'Going' : declined.includes(data.memberId) ? 'Not going' : 'No response yet';
+  const roster = (label, ids) => `<details><summary>${label} · ${ids.length}</summary><p>${ids.map(id => safe(member(id).name)).join(', ') || 'No responses yet'}</p></details>`;
   showDialog(safe(event.title), `
     <div class="event-details">
       <span class="pinned category">${safe(event.category)}</span>
@@ -491,9 +543,15 @@ function showEvent(event) {
       ${event.attire ? `<div class="event-detail-line">${icon('shirt', 19)}<span>Attire · ${safe(event.attire)}</span></div>` : ''}
       ${event.recurrence ? `<p class="form-note">${safe(event.recurrence)}</p>` : ''}
       ${event.details ? `<p class="event-description">${safe(event.details)}</p>` : ''}
-      <div class="attendance"><strong>${event.count + event.attendees.length} going</strong>${past ? '<span>This event has ended.</span>' : started ? '<span>This event is underway.</span>' : '<span>When you RSVP, reminders appear in Notifications.</span>'}</div>
-      <footer>${isAdmin(currentMember()) ? `<button class="button secondary" data-action="edit-event" data-id="${event.id}">${icon('edit', 17)} Edit</button>` : ''}
-      ${past ? '' : `<button class="button ${attendance(event) ? 'going' : 'primary'}" data-action="rsvp" data-id="${event.id}" aria-pressed="${attendance(event)}" aria-label="${attendance(event) ? 'Going, click to cancel RSVP' : 'Mark as Going'}">${icon('check', 18)} ${label}</button>`}</footer>
+      <div class="attendance">
+        <strong>${past ? 'Event ended' : started ? 'Underway' : 'Your RSVP'} · ${response}</strong>
+        ${roster('Going', event.attendees)}${roster('Not going', declined)}
+      </div>
+      ${past ? '' : `<div class="rsvp-options">
+        ${[true,false].map(going => `<button class="button secondary" data-action="rsvp" data-id="${event.id}" data-going="${going}" aria-pressed="${going ? attendance(event) : declined.includes(data.memberId)}" ${preview ? 'disabled' : ''}>${icon(going ? 'check' : 'close', 17)} ${going ? 'Going' : 'Not going'}</button>`).join('')}
+      </div><p class="form-note">${preview ? 'RSVPs are disabled in this preview.' : 'Chapter members can see your response.'}</p>`}
+      ${!preview && !started && attendance(event) ? pushPanel() : ''}
+      ${isAdmin(currentMember()) ? `<footer><button class="button secondary" data-action="edit-event" data-id="${event.id}">${icon('edit', 17)} Edit event</button></footer>` : ''}
     </div>`);
 }
 
@@ -664,14 +722,15 @@ document.addEventListener('click', (event) => {
     case 'edit-event': showEventForm(chapterEvent); break;
     case 'event': showEvent(chapterEvent); break;
     case 'close': dialog.close(); break;
+    case 'push': perform(() => togglePush(button)); break;
     case 'rsvp':
       if (!chapterEvent) break;
       perform(async () => {
-        const going = !attendance(chapterEvent);
+        const going = button.dataset.going === 'true';
         await commitChange({ type: 'rsvp', id, going });
         showEvent(eventById(id));
-        dialog.querySelector('[data-action="rsvp"]')?.focus();
-        flash(going ? 'RSVP saved.' : 'RSVP removed.');
+        dialog.querySelector('[data-action="rsvp"][aria-pressed=true]')?.focus();
+        flash(going ? 'Going · RSVP saved' : 'Not going · Reminders off');
       });
       break;
     case 'like':
