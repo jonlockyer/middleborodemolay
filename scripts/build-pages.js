@@ -11,11 +11,11 @@ if (origin && (!origin.startsWith('https://') || new URL(origin).origin !== orig
 
 // GitHub Pages is public. Include only the chapter artwork, CSS and landing page.
 await mkdir(output, { recursive: true });
-for (const asset of ['styles.css', 'assets/chapter-mark.webp', 'assets/chapter-lodge.webp', 'assets/fonts', 'assets/paint.svg']) {
+for (const asset of ['intro.js', 'styles.css', 'assets/chapter-mark.webp', 'assets/chapter-lodge.webp', 'assets/fonts', 'assets/paint.svg']) {
   await cp(join(source, asset), join(output, asset), { recursive: true });
 }
 const template = (await readFile(join(source, 'index.html'), 'utf8')).replace(/  <link rel="manifest".*>\n/, '');
-const body = `<body>
+const body = `
   <main class="auth-layout">
     <section class="surface auth-panel">
       <span class="brand-mark"><img src="./assets/chapter-mark.webp" alt=""></span>
@@ -28,14 +28,14 @@ const body = `<body>
   </main>
 </body>
 </html>`;
-await writeFile(join(output, 'index.html'), template.split('<body>')[0].replace(/  <script.*<\/script>\n/, '') + body);
+await writeFile(join(output, 'index.html'), template.split('<div id="app">')[0].replace('./app.js', './intro.js') + body);
 await writeFile(join(output, '.nojekyll'), '');
 console.log(`Built public chapter page in ${output}`);
 
 // The unlisted preview reuses the UI with a separate, browser-local data module.
 const demo = join(output, 'demo');
 await mkdir(demo, { recursive: true });
-for (const file of ['app.js', 'members.js', 'schedule.js', 'styles.css', 'assets/chapter-mark.webp', 'assets/chapter-lodge.webp', 'assets/fonts', 'assets/paint.svg']) {
+for (const file of ['intro.js', 'app.js', 'members.js', 'schedule.js', 'styles.css', 'assets/chapter-mark.webp', 'assets/chapter-lodge.webp', 'assets/fonts', 'assets/paint.svg']) {
   await cp(join(source, file), join(demo, file), { recursive: true });
 }
 await cp(new URL('./demo-data.js', import.meta.url), join(demo, 'data.js'));

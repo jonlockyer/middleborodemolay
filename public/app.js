@@ -1,3 +1,4 @@
+import { intro } from './intro.js';
 import { chapter, preview, requestApi } from './data.js';
 import { conversationKey, canModerate, isAdmin, memberGroups, officeName, offices } from './members.js';
 import { attireOptions, calendarDate, calendarKey, chapterInput, chapterInstant, chapterTimeZone, eventsWithMeetings, locations, scheduledEvent } from './schedule.js';
@@ -615,13 +616,15 @@ window.addEventListener('hashchange', () => {
     return;
   }
   const next = route();
-  if (next !== view) {
+  const navigating = next !== view;
+  if (navigating) {
     view = next;
     mobileConversation = false;
     window.scrollTo(0, 0);
   }
   if (dialog.open) dialog.close();
   render();
+  if (navigating) app.querySelector('#main').classList.add('arrive');
 });
 
 dialog.addEventListener('close', () => {
@@ -661,6 +664,7 @@ document.addEventListener('click', (event) => {
       postFilter = button.dataset.filter ?? 'all';
       if (action === 'reset-feed') query = '';
       render();
+      app.querySelector('.post-list').classList.add('added');
       break;
     case 'save': {
       const next = new Set(saved);
@@ -670,6 +674,7 @@ document.addEventListener('click', (event) => {
       catch { flash('Enable browser storage to save posts.'); break; }
       saved = next;
       render();
+      app.querySelector(`[data-action="save"][data-id="${id}"]`)?.classList.add('pop');
       flash(saved.has(id) ? 'Saved on this device.' : 'Removed from saved posts.');
       break;
     }
@@ -739,7 +744,9 @@ document.addEventListener('click', (event) => {
         const going = button.dataset.going === 'true';
         await commitChange({ type: 'rsvp', id, going });
         showEvent(eventById(id));
-        dialog.querySelector('[data-action="rsvp"][aria-pressed=true]')?.focus();
+        const selected = dialog.querySelector('[data-action="rsvp"][aria-pressed=true]');
+        selected?.classList.add('pop');
+        selected?.focus();
         flash(going ? 'Going · RSVP saved' : 'Not going · Reminders off');
       });
       break;
@@ -747,13 +754,16 @@ document.addEventListener('click', (event) => {
       if (!post) break;
       perform(async () => {
         await commitChange({ type: 'like', id, liked: !post.likedBy.includes(data.memberId) });
-        app.querySelector(`[data-action="like"][data-id="${id}"]`)?.focus({ preventScroll: true });
+        const reaction = app.querySelector(`[data-action="like"][data-id="${id}"]`);
+        reaction?.classList.add('pop');
+        reaction?.focus({ preventScroll: true });
       });
       break;
     case 'comments':
       if (openComments.has(id)) openComments.delete(id);
       else openComments.add(id);
       render();
+      app.querySelector(`.comment-form[data-id="${id}"]`)?.parentElement.classList.add('added');
       (openComments.has(id) ? app.querySelector(`.comment-form[data-id="${id}"] input`) : app.querySelector(`[data-action="comments"][data-id="${id}"]`))?.focus({ preventScroll: true });
       break;
     case 'prev-month':
@@ -761,6 +771,9 @@ document.addEventListener('click', (event) => {
     case 'today': {
       const offset = action === 'prev-month' ? -1 : 1;
       displayMonth(action === 'today' ? calendarDate() : new Date(month.getFullYear(), month.getMonth() + offset, 1));
+      const grid = app.querySelector('.calendar-grid');
+      grid.style.setProperty('--direction', offset < 0 ? '-18px' : '18px');
+      grid.classList.add('slide-month');
       app.querySelector(`[data-action="${action}"]`).focus({ preventScroll: true });
       break;
     }
@@ -877,6 +890,9 @@ document.addEventListener('submit', (event) => {
         if (!id) { postFilter = 'all'; query = ''; }
         await commitChange({ type: id ? 'edit-post' : type, id, title: input('title'), body: input('body') });
         dialog.close();
+        const posted = id || data.posts.filter(item => item.author === data.memberId)
+          .sort((a, b) => Date.parse(b.created) - Date.parse(a.created))[0]?.id;
+        app.querySelector(`[data-action="edit-post"][data-id="${posted}"]`)?.closest('.post').classList.add('added');
         flash(preview ? 'Post saved in demo.' : id ? 'Changes saved.' : 'Post published.');
       }, form);
       break;
@@ -885,6 +901,9 @@ document.addEventListener('submit', (event) => {
       if (!requireText('body')) return;
       perform(async () => {
         await commitChange({ type, id: type === 'message' ? activeContact : id, body: input('body') });
+        const latest = type === 'message' ? app.querySelector('.message-item:last-child')
+          : app.querySelector(`.comment-form[data-id="${id}"]`)?.previousElementSibling;
+        latest?.classList.add('added');
         app.querySelector(type === 'message' ? '.message-form input' : `.comment-form[data-id="${id}"] input`)?.focus({ preventScroll: true });
       }, form);
       break;
@@ -933,6 +952,6 @@ async function refresh() {
 }
 
 app.innerHTML = '<main class="auth-layout"><p role="status">Opening chapter hub…</p></main>';
-loadSession();
+intro(loadSession());
 setInterval(refresh, 15_000);
 document.addEventListener('visibilitychange', refresh);
