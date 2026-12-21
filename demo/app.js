@@ -50,6 +50,7 @@ let query = '';
 let saved = new Set();
 
 function savedKey() {
+  if (preview) return 'middleboro.demo.saved';
   return 'middleboro.saved.' + data.memberId;
 }
 
@@ -180,7 +181,7 @@ async function loadSession() {
     query = '';
     postFilter = 'all';
     saved = new Set();
-    try { if (!preview) saved = new Set(JSON.parse(localStorage.getItem(savedKey()) || '[]')); }
+    try { saved = new Set(JSON.parse(localStorage.getItem(savedKey()) || '[]')); }
     catch { /* Browsers may block local storage. */ }
     activeContact = contacts()[0]?.id;
     render();
@@ -206,7 +207,7 @@ function render() {
       </div>
     </aside>
     <div class="workspace">
-      ${preview ? '<div class="preview-label">Read-only demo · All people and activity are fictional</div>' : ''}
+      ${preview ? `<div class="preview-label"><span><strong>Interactive demo</strong> · ${data.temporary ? 'Changes last until reload' : 'Saved in this browser only'}. Messages stay here.</span><button data-action="reset-demo">Reset demo</button></div>` : ''}
       <header class="topbar">
         <div class="topbar-inner">
           <a href="#home" class="mobile-brand" aria-label="Middleboro DeMolay home"><img src="${chapterMark}" alt=""></a>
@@ -273,7 +274,7 @@ function postCard(post) {
       </header>
       <div class="post-content">${post.title ? `<h3>${safe(post.title)}</h3>` : ''}<p>${safe(post.body)}</p></div>
       <footer class="post-actions">
-        <button class="reaction ${liked ? 'liked' : ''}" data-action="like" ${preview ? 'disabled' : ''} data-id="${post.id}" aria-pressed="${liked}" aria-label="Like, ${likeCount} likes">${icon('heart', 18)} ${likeCount}</button>
+        <button class="reaction ${liked ? 'liked' : ''}" data-action="like" data-id="${post.id}" aria-pressed="${liked}" aria-label="Like, ${likeCount} likes">${icon('heart', 18)} ${likeCount}</button>
         <button class="reaction" data-action="comments" data-id="${post.id}" aria-expanded="${expanded}">${icon('message', 18)} ${post.comments.length} <span>${post.comments.length === 1 ? 'comment' : 'comments'}</span></button>
       </footer>
       ${expanded ? `<div class="comments">
@@ -341,7 +342,7 @@ function messagesPage() {
   const person = member(activeContact);
   const history = data.conversations[threadKey(activeContact)] ?? [];
   return `
-    <div class="page-heading"><div><h1>Messages</h1><p>Direct messages with chapter members.</p></div></div>
+    <div class="page-heading"><div><h1>Messages</h1><p>${preview ? 'Practice conversations with fictional members. Nothing is sent.' : 'Direct messages with chapter members.'}</p></div></div>
     <div class="surface messages-layout ${mobileConversation ? 'show-thread' : ''}">
       <section class="contacts" aria-label="Conversations">
         <label class="contact-search">${icon('search', 17)}<input id="contact-search" type="search" placeholder="Search members" aria-label="Search members"></label>
@@ -418,7 +419,7 @@ function notificationsPage() {
 function membersPage() {
   const canManage = isAdmin(currentMember());
   return `
-    <div class="page-heading"><h1>Members</h1>${canManage ? `<button class="button primary" data-action="invite-member">${icon('plus', 19)} Invite Member</button>` : ''}</div>
+    <div class="page-heading"><h1>Members</h1>${canManage && !preview ? `<button class="button primary" data-action="invite-member">${icon('plus', 19)} Invite Member</button>` : ''}</div>
     <div class="member-groups">${memberGroups.map((group) => {
       const people = data.members.filter((person) => person.group === group);
       return `<section>
@@ -457,7 +458,7 @@ function showProfile() {
       <label>Bio <small>· Visible to members</small><textarea name="bio" maxlength="160" placeholder="Interests, projects, or a favorite quote">${safe(profile.bio)}</textarea></label>
       <footer><button class="button primary">Save profile</button></footer>
     </form>
-    <div class="profile-actions"><button class="button secondary" data-action="logout">Sign Out</button></div>`);
+    ${preview ? '' : '<div class="profile-actions"><button class="button secondary" data-action="logout">Sign Out</button></div>'}`);
 }
 
 function showInviteForm() {
@@ -548,8 +549,8 @@ function showEvent(event) {
         ${roster('Going', event.attendees)}${roster('Not going', declined)}
       </div>
       ${past ? '' : `<div class="rsvp-options">
-        ${[true,false].map(going => `<button class="button secondary" data-action="rsvp" data-id="${event.id}" data-going="${going}" aria-pressed="${going ? attendance(event) : declined.includes(data.memberId)}" ${preview ? 'disabled' : ''}>${icon(going ? 'check' : 'close', 17)} ${going ? 'Going' : 'Not going'}</button>`).join('')}
-      </div><p class="form-note">${preview ? 'RSVPs are disabled in this preview.' : 'Chapter members can see your response.'}</p>`}
+        ${[true,false].map(going => `<button class="button secondary" data-action="rsvp" data-id="${event.id}" data-going="${going}" aria-pressed="${going ? attendance(event) : declined.includes(data.memberId)}" >${icon(going ? 'check' : 'close', 17)} ${going ? 'Going' : 'Not going'}</button>`).join('')}
+      </div><p class="form-note">${preview ? 'This RSVP only changes your demo.' : 'Chapter members can see your response.'}</p>`}
       ${!preview && !started && attendance(event) ? pushPanel() : ''}
       ${isAdmin(currentMember()) ? `<footer><button class="button secondary" data-action="edit-event" data-id="${event.id}">${icon('edit', 17)} Edit event</button></footer>` : ''}
     </div>`);
@@ -641,7 +642,16 @@ document.addEventListener('click', (event) => {
   const button = event.target.closest('[data-action]');
   if (!data || !button) return;
   const { action, id } = button.dataset;
-  if (preview && !['filter', 'reset-feed', 'comments', 'person', 'write', 'close', 'event', 'prev-month', 'next-month', 'today', 'day', 'contact', 'back-messages', 'notice'].includes(action)) return;
+  if (preview && action === 'reset-demo') {
+    if (window.confirm('Erase your demo changes and restore the original sample posts, events and messages?')) {
+      perform(async () => {
+        await requestApi('reset');
+        try { localStorage.removeItem(savedKey()); } catch { /* Session-only demo. */ }
+        location.reload();
+      });
+    }
+    return;
+  }
   const chapterEvent = eventById(id);
   const post = data.posts.find((item) => item.id === id);
 
@@ -773,7 +783,7 @@ document.addEventListener('click', (event) => {
       const notice = reminders().find((item) => item.id === id);
       if (!notice) break;
       showEvent(eventById(notice.eventId));
-      if (!preview) perform(() => commitChange({ type: 'notice', id }));
+      perform(() => commitChange({ type: 'notice', id }));
       break;
     }
     case 'read-all':
@@ -815,7 +825,6 @@ document.addEventListener('submit', (event) => {
   const form = event.target;
   if (!form.dataset.form) return;
   event.preventDefault();
-  if (preview) return;
   const values = new FormData(form);
   const input = (name) => String(values.get(name) ?? '').trim();
   const requireText = (name) => {
@@ -868,7 +877,7 @@ document.addEventListener('submit', (event) => {
         if (!id) { postFilter = 'all'; query = ''; }
         await commitChange({ type: id ? 'edit-post' : type, id, title: input('title'), body: input('body') });
         dialog.close();
-        flash(id ? 'Changes saved.' : 'Post published.');
+        flash(preview ? 'Post saved in demo.' : id ? 'Changes saved.' : 'Post published.');
       }, form);
       break;
     case 'comment':
