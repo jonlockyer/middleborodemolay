@@ -11,5 +11,10 @@
     "owner": "node scripts/invite.js --owner",
     "invite": "node scripts/invite.js"
   },
-  "engines": { "node": ">=22.13" }
+  "engines": {
+    "node": ">=22.13"
+  },
+  "dependencies": {
+    "web-push": "^4.0.0"
+  }
 }

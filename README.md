@@ -1,6 +1,6 @@
 # Middleboro DeMolay
 
-The chapter hub uses Node.js 22.13 or later and SQLite. No npm dependencies are required. Use one always-on computer or VPS with persistent storage. The server uses the original chapter logo and orange and charcoal theme.
+The chapter hub uses Node.js 22.13 or later and SQLite. Run `npm ci` before starting the server to install the locked Web Push dependency. Use one always-on computer or VPS with persistent storage. The server uses the original chapter logo and orange and charcoal theme.
 
 ## Run the private hub with Cloudflare Tunnel
 
@@ -8,6 +8,7 @@ The chapter hub uses Node.js 22.13 or later and SQLite. No npm dependencies are 
 2. Clone the repository on that computer and enter its directory. In a private terminal on Linux or macOS run the following. Set the email to your own address. The first command creates a protected directory. Keep this same database path for every restart and invitation.
 
 ```sh
+npm ci
 mkdir -p -m 700 "$HOME/middleboro-data"
 export CHAPTER_DB="$HOME/middleboro-data/chapter.sqlite"
 export APP_ORIGIN="https://members.example.org"
@@ -23,6 +24,14 @@ The owner command creates a pending owner invitation without assigning a chapter
 5. Open your public HTTPS hostname. Choose **I have an invitation**, enter your email and code, and set a display name and a unique password of at least 12 characters. Verify that **Members** shows **Owner**. Test with a second member before sharing the link.
 6. Run Node under a service manager with the same working directory, database path, origin and production setting. Keep cloudflared running as a service too. Schedule SQLite-aware backups outside the repository. Protect the host and backups because they contain chapter data and messages.
 
+## Calendar and device alerts
+
+Open a calendar event and choose **Going** or **Not going**. Expand either count to see the names. A member who has not answered is in neither list. Only Going receives reminders. Changing to Not going clears that member’s in-app notices for the event and stops future reminders.
+
+On the private HTTPS site open **Notifications → Enable alerts** and accept the browser prompt. On iPhone or iPad (iOS/iPadOS 16.4 or later), use Safari’s **Share → Add to Home Screen** first, then launch the installed app. Sign-out or session expiry ends delivery. Re-enable after signing in again. **Turn off alerts** stops push on that session while keeping in-app reminders.
+
+Keep one Node process running with the public HTTPS `APP_ORIGIN` set and allow outbound HTTPS to browser push services. The server creates its VAPID keys in the private SQLite database automatically. Protect backups. Once a minute it checks for events entering the 24-hour, 1-hour and 15-minute windows. If joining late, only the nearest window applies. Alerts show time remaining without member names or locations. Actual timing depends on connectivity and device settings. GitHub Pages does not run the reminder service.
+
 ## Manage members
 
 Use **Members → Invite Member**. Choose the real chapter group and office. Give each person their own code privately. After activation, open **Members → pencil icon → Moderation → Moderator → Save Role**. Choose **Standard** to revoke the extra permission. Owners, advisors, MCs and SCs retain administrative powers through their roles. Only the server operator can issue owner invitations.
@@ -31,10 +40,10 @@ Moderators can pin and unpin posts and delete posts and comments. They cannot ed
 
 ## GitHub Pages
 
-GitHub Pages can serve the public landing page only. Run `npm run build` with the verified HTTPS `APP_ORIGIN` set to add the member portal link. Without it, the page directs members to their advisor. Publish only the contents of a fresh build directory to the gh-pages branch. Never publish the database, tunnel configuration or invitation codes. Cloudflare Pages alone cannot run this Node and SQLite server.
+GitHub Pages serves the landing page and the read-only tour. Run `npm run build` with the verified HTTPS `APP_ORIGIN` set to add the member portal link. Without it, the page directs members to their advisor. Publish only the contents of a fresh build directory to the gh-pages branch. Never publish the database, tunnel configuration or invitation codes. Cloudflare Pages alone cannot run this Node and SQLite server.
 
 ## Development
 
 Run `npm test` for isolated checks. Use a separate `CHAPTER_DB` path, leave `NODE_ENV` and `APP_ORIGIN` unset, run `npm run owner -- you@example.org`, then `npm run dev`. Open http://127.0.0.1:3000. The server requires invitations in every mode.
 
-The unlisted `/demo/` path in the Pages build uses fictional, read-only data. It does not connect to the chapter API. Anyone with the link can view it.
+The public `/demo/` path in the Pages build uses fictional, read-only data. It does not connect to the chapter API. Anyone with the link can view it.

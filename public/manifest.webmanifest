@@ -1,0 +1,9 @@
+{
+  "name": "Middleboro DeMolay",
+  "short_name": "Chapter Hub",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#100e0d",
+  "theme_color": "#100e0d",
+  "icons": [{ "src": "/assets/chapter-mark.webp", "sizes": "240x230", "type": "image/webp" }]
+}

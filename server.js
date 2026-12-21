@@ -1,15 +1,17 @@
+import { startPush } from './lib/push.js';
 import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
 import { api } from './lib/api.js';
 import { openDatabase } from './lib/database.js';
 
 const mime = {
-  html: 'text/html', css: 'text/css', js: 'text/javascript',
+  webmanifest: 'application/manifest+json', woff2: 'font/woff2', txt: 'text/plain', html: 'text/html', css: 'text/css', js: 'text/javascript',
   webp: 'image/webp', png: 'image/png', svg: 'image/svg+xml'
 };
 const files = import.meta.dirname + '/public';
 const port = Number(process.env.PORT ?? 3000);
 const db = openDatabase();
+startPush(db);
 
 createServer(async (request, response) => {
   const path = request.url.split('?')[0];
