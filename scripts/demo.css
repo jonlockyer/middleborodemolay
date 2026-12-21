@@ -1,8 +1,9 @@
-[data-action="new-post"], .post-tools, [data-action="delete-comment"],
-[data-action="profile"], .message-form, .comment-form,
-[data-filter="saved"], .event-details footer, .attendance span { display: none !important; }
-[data-action="like"] { pointer-events: none; }
 .preview-label {
-  display: block; padding: 10px 14px; text-align: center;
-  background: #382216; color: #ffb786; font-size: 13px; line-height: 1.4;
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 6px 16px;
+  padding: 9px 14px; text-align: center; background: #382216; color: #ffb786; font-size: 13px; line-height: 1.45;
 }
+.preview-label button {
+  font-size: 12px; font-weight: 700; color: #ffcfaf; padding: 5px 10px;
+  border: 1px solid #ff873f88; background: transparent; border-radius: 5px;
+}
+.preview-label button:hover { background: #ff873f22; }
