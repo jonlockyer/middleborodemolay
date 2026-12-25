@@ -432,7 +432,7 @@ function pushPanel(prompt=false) {
   return `<div class="surface push-panel">
     <strong>${icon('bell',20)} Notifications on this device</strong><p>${hint}</p>
     ${canPush()?`<label><input type="checkbox" name="events" ${!enabled||data.push.events?'checked':''}><span>Event reminders<small>24 hours, 1 hour and 15 minutes before events marked Going.</small></span></label>
-    <label><input type="checkbox" name="messages" ${data.push.messages?'checked':''}><span>Direct messages<small>The sender’s name and a short message preview may appear on your lock screen. Tap to open the conversation.</small></span></label>`:''}
+    <label><input type="checkbox" name="messages" ${!enabled||data.push.messages?'checked':''}><span>Direct messages<small>The sender’s name and a short message preview may appear on your lock screen. Tap to open the conversation.</small></span></label>`:''}
     <div class="alert-buttons">
       ${canPush()?`<button type="button" class="button primary" data-action="push">${enabled?'Save preferences':'Enable notifications'}</button>`:''}
       ${enabled?'<button type="button" class="button secondary" data-action="push-off">Turn off alerts</button>':''}

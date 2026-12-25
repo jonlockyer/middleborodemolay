@@ -67,7 +67,11 @@ test('prompt appears after sign-in once per tab without requesting native permis
   vm.runInNewContext(source.slice(source.indexOf('function canPush'),source.indexOf('async function togglePush')),context);
   context.offerAlerts();context.offerAlerts();
   assert.equal(prompts.length,1);
-  assert.match(prompts[0],/name="messages" >/);
+  assert.match(prompts[0],/name="events" checked>/);
+  assert.match(prompts[0],/name="messages" checked>/);
+  context.data.push={publicKey:'key',enabled:true,events:true,messages:false};
+  assert.doesNotMatch(context.pushPanel(),/name="messages" checked>/);
+  context.data.push.enabled=false;
   assert.match(prompts[0],/lock screen/);
   context.data.memberId='two';context.window.Notification.permission='denied';context.offerAlerts();
   context.window.Notification.permission='default';context.installPlatform=()=>'Apple';context.offerAlerts();
