@@ -616,3 +616,19 @@ body { background: radial-gradient(#ffad8010 1px, transparent 1px) 0 0/6px 6px, 
 .install-guide li{padding-left:.35rem;margin-bottom:.85rem}
 .install-guide li::marker,.install-guide>strong{color:var(--orange);font-weight:700}
 .install-guide p{line-height:1.5}
+
+.avatar.photo{overflow:hidden}
+.avatar.photo img{width:100%;height:100%;object-fit:cover;border-radius:inherit}
+.photo-editor,.calendar-export{display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+.photo-editor canvas,.photo-editor .avatar{width:76px;height:76px;border-radius:18px}
+.photo-editor .button{position:relative;cursor:pointer;overflow:hidden}
+.photo-editor .button:focus-within{outline:2px solid var(--orange)}
+.photo-editor .button input{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer;margin:0}
+.photo-editor .text-link{display:block;margin-top:8px}
+.photo-editor [hidden]{display:none!important}
+.calendar-export{margin:0 0 20px}
+.calendar-export small,.export-list small{color:#d7c7bd}
+.export-list{max-height:36dvh;overflow:auto}
+.editor .export-list label{display:flex;align-items:center;gap:12px;border-bottom:1px solid #ffffff20;padding:12px 4px;cursor:pointer}
+.editor .export-list input{flex:0 0 19px;width:19px;height:19px;margin:0;accent-color:var(--orange)}
+.export-list small{display:block;margin-top:5px}

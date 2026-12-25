@@ -1,3 +1,4 @@
+import { calendarFile, exportWindow } from './export.js';
 import { intro } from './intro.js';
 import { chapter, preview, requestApi } from './data.js';
 import { conversationKey, canModerate, isAdmin, memberGroups, officeName, offices } from './members.js';
@@ -110,6 +111,7 @@ function eventById(id) {
 }
 
 function avatar(person, size = '') {
+  if (person.photo) return `<span class="avatar photo ${size}"><img alt="" src="/api/photo/${encodeURIComponent(person.photo)}"></span>`;
   return person.id === 'chapter'
     ? `<span class="avatar chapter-avatar ${size}"><img src="${chapterMark}" alt=""></span>`
     : `<span class="avatar orange ${size}" aria-hidden="true">${safe(person.name.split(/\s+/).slice(0, 2).map((word) => [...word][0]).join('').toUpperCase())}</span>`;
@@ -167,7 +169,7 @@ function showInstallGuide() {
   const steps = platform === 'Apple'
     ? ['Open this site in <strong>Safari</strong>.', 'Tap <strong>Share</strong> (the square with an up arrow). You may need to open the page menu first.', 'Scroll down and tap <strong>Add to Home Screen</strong>.', 'Turn on <strong>Open as Web App</strong> if shown, then tap <strong>Add</strong>.']
     : ['Open this site in <strong>Chrome</strong>.', 'Tap the <strong>⋮</strong> menu beside the address bar.', 'Choose <strong>Install and create shortcut</strong> or <strong>Add to Home screen</strong>.', 'Choose <strong>Install</strong> or <strong>Install app</strong> and confirm.'];
-  showDialog('Add Chapter Hub', '<div class="editor install-guide"><strong>'+ (platform === 'Apple' ? 'iPhone &amp; iPad' : 'Android') +'</strong><ol>'+steps.map(step=>'<li>'+step+'</li>').join('')+'</ol><p>Open Chapter Hub from your home screen and sign in. You can enable reminders under Notifications.</p><footer><button class="button primary" data-action="close">Got it</button></footer></div>');
+  showDialog('Add Middleboro DeMolay', '<div class="editor install-guide"><strong>'+ (platform === 'Apple' ? 'iPhone &amp; iPad' : 'Android') +'</strong><ol>'+steps.map(step=>'<li>'+step+'</li>').join('')+'</ol><p>Open Middleboro DeMolay from your home screen and sign in. You can enable reminders under Notifications.</p><footer><button class="button primary" data-action="close">Got it</button></footer></div>');
   try { localStorage.setItem('chapter-install-guide-v1','seen'); } catch {}
 }
 
@@ -214,7 +216,7 @@ async function loadSession() {
 }
 
 function render() {
-  const titles = { home: 'Chapter Hub', calendar: 'Calendar', messages: 'Messages', members: 'Members', notifications: 'Notifications' };
+  const titles = { home: 'Middleboro DeMolay', calendar: 'Calendar', messages: 'Messages', members: 'Members', notifications: 'Notifications' };
   const content = { home: homePage, calendar: calendarPage, messages: messagesPage, members: membersPage, notifications: notificationsPage };
   const unread = reminders().some((notice) => !notice.read);
   const profile = currentMember();
@@ -363,6 +365,7 @@ function calendarPage() {
   }).join('');
   return `
     <div class="page-heading"><div><h1>Calendar</h1><p>Chapter meetings, activities, and service events · Eastern Time</p></div><button class="button primary" data-action="new-event">${icon('plus', 19)} ${canReview() ? 'New Event' : 'Pitch Event'}</button></div>
+    ${preview ? '' : '<div class="calendar-export"><button class="button secondary" data-action="export-calendar">Add to Google Calendar</button><small>Next four months · Calendar file</small></div>'}
     <div class="calendar-layout">
       <section class="surface calendar-panel" aria-label="Monthly calendar">
         <div class="calendar-toolbar"><h2>${monthName(month)}</h2><div><button class="icon-button" data-action="prev-month" aria-label="Previous month">${icon('back', 18)}</button><button class="button secondary small-button" data-action="today">Today</button><button class="icon-button" data-action="next-month" aria-label="Next month">${icon('chevron', 18)}</button></div></div>
@@ -497,10 +500,93 @@ function showDialog(title, content) {
   (dialog.querySelector('[autofocus]') ?? dialog.querySelector('[data-action="close"]')).focus();
 }
 
+async function preparePhoto(input) {
+  const form = input.form;
+  const file = input.files[0];
+  if (!file) return;
+  const save = form.querySelector('button.primary');
+  save.disabled = true;
+  try {
+    if (file.size > 15*1024*1024 || !/^image\/(jpeg|png|webp|heic|heif|avif)$/i.test(file.type))
+      throw new Error('Choose a photo under 15 MB in JPEG, PNG, WebP, HEIC or AVIF format.');
+    const bitmap = await createImageBitmap(file);
+    const side = Math.min(bitmap.width, bitmap.height);
+    const canvas = form.querySelector('canvas');
+    const ctx = canvas.getContext('2d');
+    ctx.fillStyle = '#211b18';
+    ctx.fillRect(0,0,160,160);
+    ctx.drawImage(bitmap,(bitmap.width-side)/2,(bitmap.height-side)/2,side,side,0,0,160,160);
+    bitmap.close();
+    const pixels = ctx.getImageData(0,0,160,160).data;
+    let rgb = '';
+    for (let i=0;i<pixels.length;i+=4) rgb+=String.fromCharCode(pixels[i],pixels[i+1],pixels[i+2]);
+    form.photoData=btoa(rgb);
+    canvas.hidden=false;
+    form.querySelector('.photo-current').hidden=true;
+    form.querySelector('[data-action="remove-photo"]').hidden=false;
+    const error=form.querySelector('.form-error');
+    if (error) error.hidden=true;
+  } catch (error) {
+    showError(error.name === 'Error' ? error : new Error('Cannot open that photo. Try a JPEG or PNG.'),form);
+  } finally {
+    save.disabled=false;
+    input.value='';
+  }
+}
+
+function showCalendarExport() {
+  const entries=exportWindow(data.events);
+  const previous=new Set(data.exported);
+  const list=entries.map(event=>{
+    const sent=previous.has(event.id);
+    const date=eventFormat(event.start,{month:'short',day:'numeric',year:'numeric'});
+    return `<label><input type="checkbox" name="event" value="${safe(event.id)}" ${sent?'':'checked'}><span>${safe(event.title)}<small>${date} · ${clock(event.start,chapterTimeZone)} ET${sent?' · Exported before':''}</small></span></label>`;
+  }).join('');
+  showDialog('Add to Google Calendar',`
+    <form class="editor" data-form="calendar-export">
+      <p>Next four months · ${entries.filter(e=>!previous.has(e.id)).length} new events</p>
+      <p class="form-note">Previous downloads are unchecked. We can’t see your Google Calendar, so uncheck any events you added another way. Select an older download only to retry it.</p>
+      <div class="export-list">${list || 'No upcoming events in this period.'}</div>
+      <footer><button class="button primary" ${list?'':'disabled'}>Download selected events (.ics)</button></footer>
+    </form>`);
+}
+
+async function downloadEvents(form, ids) {
+  if (!ids.length) return showError(new Error('Select at least one event to download.'),form);
+  const selected=exportWindow(data.events).filter(e=>ids.includes(e.id));
+  if (selected.length!==ids.length) throw new Error('Calendar changed. Reopen the event list.');
+  const url=URL.createObjectURL(new Blob([calendarFile(selected)],{type:'text/calendar;charset=utf-8'}));
+  const link=document.createElement('a');
+  link.href=url;
+  link.download='Middleboro-DeMolay-'+calendarKey(calendarDate())+'.ics';
+  document.body.append(link);
+  link.click();
+  link.remove();
+  setTimeout(()=>URL.revokeObjectURL(url),60000);
+  showDialog('Import your calendar file',`<div class="editor">
+    <p>On a computer, open Google Calendar and go to <strong>Settings → Import &amp; export</strong>.</p>
+    <p>Choose <strong>Select file from your computer</strong>, pick <strong>${link.download}</strong>, select your personal calendar and click <strong>Import</strong> once.</p>
+    <p class="form-note" id="export-status">Saving download history…</p>
+    <footer><a class="button primary" target="_blank" rel="noopener noreferrer" href="https://calendar.google.com/calendar/u/0/r/settings/export">Open Google Calendar</a></footer></div>`);
+  const status=dialog.querySelector('#export-status');
+  try {
+    await commitChange({type:'calendar-export',ids});
+    status.textContent='These events will be unchecked next time. You can select them again if the download failed.';
+  } catch {
+    status.textContent='Download history could not be saved. Check your calendar before importing another file.';
+    if (!status.isConnected) flash(status.textContent);
+  }
+}
+
 function showProfile() {
   const profile = currentMember();
   showDialog('Your profile', `
     <form class="editor" data-form="profile">
+      ${preview ? '' : `<div class="photo-editor">
+        <div class="photo-current">${avatar(profile)}</div><canvas hidden width="160" height="160" aria-label="New profile picture"></canvas>
+        <div><label class="button secondary">Choose photo<input type="file" name="picture" accept="image/jpeg,image/png,image/webp,image/heic,image/heif,image/avif"></label>
+        <button class="text-link" type="button" data-action="remove-photo" ${profile.photo?'':'hidden'}>Remove photo</button></div>
+      </div><p class="form-note">Visible to signed-in members. Your photo is cropped to a square when you save.</p>`}
       <label>First and last name<input name="name" value="${safe(profile.name)}" maxlength="60" required autofocus></label>
       <label>Bio <small>· Visible to members</small><textarea name="bio" maxlength="160" placeholder="Interests, projects, or a favorite quote">${safe(profile.bio)}</textarea></label>
       ${installHelp()}<footer><button class="button primary">Save profile</button></footer>
@@ -783,6 +869,17 @@ document.addEventListener('click', (event) => {
       location.hash = 'messages';
       render();
       break;
+    case 'export-calendar': showCalendarExport(); break;
+    case 'remove-photo': {
+      const form=button.form;
+      form.photoData=null;
+      form.querySelector('canvas').hidden=true;
+      const current=form.querySelector('.photo-current');
+      current.innerHTML=avatar({...currentMember(),photo:null});
+      current.hidden=false;
+      button.hidden=true;
+      break;
+    }
     case 'profile': showProfile(); break;
     case 'invite-member': showInviteForm(); break;
     case 'logout':
@@ -868,6 +965,7 @@ document.addEventListener('click', (event) => {
 
 document.addEventListener('change', (event) => {
   const field = event.target;
+  if (field.name === 'picture') { preparePhoto(field); return; }
   if (field.name === 'location') {
     const custom = field.form.elements.customLocation;
     const show = field.value === 'custom';
@@ -942,10 +1040,13 @@ document.addEventListener('submit', (event) => {
       }, form);
       break;
     }
+    case 'calendar-export':
+      perform(()=>downloadEvents(form,values.getAll('event')),form);
+      break;
     case 'profile':
       if (!requireText('name')) return;
       perform(async () => {
-        await commitChange({ type, name: input('name'), bio: input('bio') });
+        await commitChange({ type, name: input('name'), bio: input('bio'), photo: form.photoData });
         dialog.close();
         flash('Profile saved.');
       }, form);
