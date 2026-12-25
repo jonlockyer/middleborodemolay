@@ -21,8 +21,14 @@ The owner command creates a pending owner invitation without assigning a chapter
 
 3. In Cloudflare Zero Trust, open **Networks → Connectors → Cloudflare Tunnels** and choose **Create a tunnel**. Select **Cloudflared**, name the tunnel, then follow the dashboard's install and service commands on the same computer as Node. Keep the tunnel token private. See the [Cloudflare Tunnel guide](https://developers.cloudflare.com/cloudflare-one/networks/connectors/cloudflare-tunnel/get-started/create-remote-tunnel/).
 4. Add a **Published application** route for your hostname. Select **HTTP** and set the service to `127.0.0.1:3000`. Save the route. No router port forwarding is needed. Keep the Node server bound to loopback. Bypass caching for this hostname and avoid caching API responses. Cloudflare terminates HTTPS. Production cookies require HTTPS and the exact configured origin.
-5. Open your public HTTPS hostname. Choose **I have an invitation**, enter your email and code, and set a display name and a unique password of at least 12 characters. Verify that **Members** shows **Owner**. Test with a second member before sharing the link.
+5. Open your public HTTPS hostname. Choose **I have an invitation**, enter your email and code, and enter your first and last name and a unique password of at least 12 characters. Verify that **Members** shows **Owner**. Test with a second member before sharing the link.
 6. Run Node under a service manager with the same working directory, database path, origin and production setting. Keep cloudflared running as a service too. Schedule SQLite-aware backups outside the repository. Protect the host and backups because they contain chapter data and messages.
+
+## Mobile installation
+
+On iOS or Android, follow the first-visit instructions or select **Add to Home Screen** from the sign-in page or your profile. The installed app needs an internet connection.
+
+When the server listens only on IPv4 loopback behind Cloudflare Tunnel, set TRUST_LOCAL_TUNNEL=1 to redirect HTTP to HTTPS and rate-limit authentication by visitor IP. Leave it unset for other deployments.
 
 ## Calendar and device alerts
 
@@ -34,9 +40,9 @@ Keep one Node process running with the public HTTPS `APP_ORIGIN` set and allow o
 
 ## Manage members
 
-Use **Members → Invite Member**. Choose the real chapter group and office. Give each person their own code privately. After activation, open **Members → pencil icon → Moderation → Moderator → Save Role**. Choose **Standard** to revoke the extra permission. Owners, advisors, MCs and SCs retain administrative powers through their roles. Only the server operator can issue owner invitations.
+Use **Members → Invite Member**. Leave Email blank to issue a one-use code that lets a member choose a username without providing an email address. Enter an email to restrict activation to that login. Codes expire after seven days. Choose the real chapter group and office. Give each person their own code privately. After activation, open **Members → pencil icon → Moderation → Moderator → Save Role**. Choose **Standard** to revoke the extra permission. Owners, advisors, MCs and SCs retain administrative powers through their roles. Only the server operator can issue owner invitations.
 
-Moderators can pin and unpin posts and delete posts and comments. They cannot edit someone else's writing, assign roles or access other members' direct conversations. Administrators can also invite members and manage roles and events. The calendar includes the recurring Mayflower Lodge and Social Harmony Lodge meetings in Eastern Time.
+Moderators can pin and unpin posts and delete posts and comments. They cannot edit someone else's writing, assign roles or access other members' direct conversations. Only the owner or Advisors can grant Advisor roles, review submissions on Home, or publish directly. Other members submit posts, post edits and event pitches for approval. The calendar includes the recurring Mayflower Lodge and Social Harmony Lodge meetings in Eastern Time.
 
 ## GitHub Pages
 

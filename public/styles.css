@@ -602,3 +602,17 @@ body { background: radial-gradient(#ffad8010 1px, transparent 1px) 0 0/6px 6px, 
 @keyframes punch { 45% { scale: 1.45; rotate: -12deg; } }
 @keyframes month-turn { from { opacity: .25; translate: var(--direction, 16px) 0; } }
 @media (scripting: none) { #intro { display: none; } }
+
+.reviews{padding:20px;margin-bottom:18px;overflow-wrap:anywhere}
+.reviews h2{font-size:1.2rem;margin:0}
+.reviews article{border-top:1px solid #8885;margin-top:14px;padding-top:14px}
+.reviews small{font-weight:700}
+.reviews h3,.reviews p{margin:8px 0}
+.reviews p{white-space:pre-wrap;line-height:1.5}
+.reviews footer{display:flex;flex-wrap:wrap;gap:10px;margin-top:12px}
+
+.install-help{display:block;margin:16px auto 0;color:var(--orange)}
+.install-guide ol{padding-left:1.6rem;margin:0;line-height:1.5}
+.install-guide li{padding-left:.35rem;margin-bottom:.85rem}
+.install-guide li::marker,.install-guide>strong{color:var(--orange);font-weight:700}
+.install-guide p{line-height:1.5}

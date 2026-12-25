@@ -22,15 +22,17 @@ test('profile and post changes respect member identity', async t => {
     db.prepare("INSERT INTO accounts (id, name, email, member_group, password) VALUES (?, ?, ?, 'DeMolays', 'unused')")
       .run(id, id, id + '@example.org');
   }
-  changeChapter(db, author, { type: 'profile', name: 'Author', bio: 'Art club' });
+  changeChapter(db, author, { type: 'profile', name: 'Test Author', bio: 'Art club' });
   assert.equal(snapshot(db, reader).members.find(m => m.id === author.id).bio, 'Art club');
   changeChapter(db, author, { type: 'post', body: 'Original' });
+  changeChapter(db,{id:'advisor',group:'Advisors'},{type:'approve',id:snapshot(db,author).submissions[0].id});
   const [{ id }] = snapshot(db, reader).posts;
   changeChapter(db, reader, { type: 'comment', id, body: 'Reply' });
   for (const type of ['edit-post', 'delete-post']) {
     assert.throws(() => changeChapter(db, reader, { type, id, body: 'Changed' }), { status: 403 });
   }
   changeChapter(db, author, { type: 'edit-post', id, body: 'Updated' });
+  changeChapter(db,{id:'advisor',group:'Advisors'},{type:'approve',id:snapshot(db,author).submissions[0].id});
   const [post] = snapshot(db, reader).posts;
   assert.equal(post.body, 'Updated');
   assert.equal(post.comments[0].body, 'Reply');
@@ -50,7 +52,7 @@ test('owner can delegate and revoke moderation without giving admin access', asy
     const email = name + '@example.org';
     const { code } = createInvitation(db, email, role, name === 'owner');
     if (name === 'owner') assert.throws(() => createInvitation(db, email, role), { status: 409 });
-    const id = await activateAccount(db, { email, name, code, password: 'test-account-only' });
+    const id = await activateAccount(db, { email, name: 'Test '+name, code, password: 'test-account-only' });
     const token = newSession(db, id);
     users[name] = () => accountForSession(db, token);
   }
@@ -62,6 +64,10 @@ test('owner can delegate and revoke moderation without giving admin access', asy
   assert.equal(mod().access, 'moderator');
   assert.throws(() => changeChapter(db, mod(), grant), { status: 403 });
   changeChapter(db, writer(), { type: 'post', body: 'Update' });
+  const submission = snapshot(db, owner()).submissions[0];
+  assert.equal(snapshot(db, mod()).posts.length,0);
+  assert.throws(()=>changeChapter(db,mod(),{type:'approve',id:submission.id}),{status:403});
+  changeChapter(db,owner(),{type:'approve',id:submission.id});
   const [{ id }] = snapshot(db, mod()).posts;
   changeChapter(db, mod(), { type: 'pin', id, pinned: true });
   assert.equal(snapshot(db, writer()).posts[0].pinned, true);

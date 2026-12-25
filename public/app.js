@@ -151,6 +151,26 @@ function nav() {
   return items.map(([id, label, glyph]) => `<a href="#${id}" class="nav-link ${view === id ? 'active' : ''}" ${view === id ? 'aria-current="page"' : ''} title="${label}">${icon(glyph, 21)}<span>${label}</span>${id === 'notifications' && unread ? `<small class="nav-count">${unread}</small>` : ''}</a>`).join('');
 }
 
+function installPlatform() {
+  if (preview || navigator.standalone || matchMedia('(display-mode: standalone)').matches) return '';
+  if (/iPhone|iPad|iPod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)) return 'Apple';
+  return /Android/i.test(navigator.userAgent) ? 'Android' : '';
+}
+
+function installHelp() {
+  return installPlatform() ? '<button type="button" class="text-link install-help" data-action="install-guide">Add to Home Screen</button>' : '';
+}
+
+function showInstallGuide() {
+  const platform = installPlatform();
+  if (!platform || dialog.open) return;
+  const steps = platform === 'Apple'
+    ? ['Open this site in <strong>Safari</strong>.', 'Tap <strong>Share</strong> (the square with an up arrow). You may need to open the page menu first.', 'Scroll down and tap <strong>Add to Home Screen</strong>.', 'Turn on <strong>Open as Web App</strong> if shown, then tap <strong>Add</strong>.']
+    : ['Open this site in <strong>Chrome</strong>.', 'Tap the <strong>⋮</strong> menu beside the address bar.', 'Choose <strong>Install and create shortcut</strong> or <strong>Add to Home screen</strong>.', 'Choose <strong>Install</strong> or <strong>Install app</strong> and confirm.'];
+  showDialog('Add Chapter Hub', '<div class="editor install-guide"><strong>'+ (platform === 'Apple' ? 'iPhone &amp; iPad' : 'Android') +'</strong><ol>'+steps.map(step=>'<li>'+step+'</li>').join('')+'</ol><p>Open Chapter Hub from your home screen and sign in. You can enable reminders under Notifications.</p><footer><button class="button primary" data-action="close">Got it</button></footer></div>');
+  try { localStorage.setItem('chapter-install-guide-v1','seen'); } catch {}
+}
+
 function showAuth(error = '') {
   dialog.replaceChildren();
   if (dialog.open) dialog.close();
@@ -163,8 +183,9 @@ function showAuth(error = '') {
         <h1 id="auth-title">${joining ? 'Activate your account' : 'Member sign-in'}</h1>
         <p>${joining ? 'Use the invitation from a chapter admin.' : 'Sign in to open the chapter hub.'}</p>
         <form class="editor" data-form="${joining ? 'activate' : 'login'}">
-          ${joining ? '<label>Display name<input name="name" autocomplete="name" maxlength="60" required></label>' : ''}
-          <label>Email<input name="email" type="email" autocomplete="username" maxlength="254" required></label>
+          ${joining ? '<label>First and last name<input name="name" autocomplete="name" maxlength="60" required></label>' : ''}
+          <label>Username or email<input name="email" autocapitalize="none" autocorrect="off" spellcheck="false" autocomplete="username" maxlength="254" required></label>
+          ${joining ? '<p class="form-note">Choose a username to join without email. If your invitation was tied to an email, use that address instead.</p>' : ''}
           ${joining ? '<label>Invitation code<input name="code" autocomplete="off" spellcheck="false" maxlength="100" required></label>' : ''}
           <label>Password<input name="password" type="password" autocomplete="${joining ? 'new-password' : 'current-password'}" maxlength="128" ${joining ? 'minlength="12"' : ''} required></label>
           ${joining ? '<p class="form-note">Use at least 12 characters for your password.</p>' : ''}
@@ -172,6 +193,7 @@ function showAuth(error = '') {
           <button class="button primary">${joining ? 'Activate Account' : 'Sign In'}</button>
         </form>
         <a class="text-link" href="${joining ? '#login' : '#join'}">${joining ? 'Back to sign-in' : 'I have an invitation'} ${icon('arrow', 15)}</a>
+        ${installHelp()}
       </section>
     </main>`;
 }
@@ -224,6 +246,29 @@ function render() {
   }
 }
 
+function canReview() {
+  return currentMember().access === 'owner' || currentMember().group === 'Advisors';
+}
+
+function reviewPanel() {
+  const items = data.submissions ?? [];
+  if (!items.length) return '';
+  return '<section class="surface reviews"><h2>' + (canReview() ? 'Review submissions' : 'My submissions') + ' (' + items.length + ')</h2>' +
+    items.map(item => {
+      const f = item.fields;
+      const mine = item.author === data.memberId;
+      const kind = {post:'Home post', edit:'Post edit', event:'Event pitch'}[item.kind];
+      const status = item.declined ? 'Declined' : 'Pending approval';
+      const action = (key,label,style='secondary') => '<button class="button '+style+'" data-action="'+key+'" data-id="'+safe(item.id)+'">'+label+'</button>';
+      const when = time => eventFormat(time,{month:'short',day:'numeric',year:'numeric'})+' '+clock(time,chapterTimeZone);
+      const detail = item.kind === 'event' ? [when(f.start)+' – '+when(f.end)+' ET',f.category,f.location,f.attire,f.details].filter(Boolean).join('\n') : f.body;
+      return '<article><small>'+kind+' · '+(mine ? status : safe(member(item.author).name))+'</small>'+
+        (f.title ? '<h3>'+safe(f.title)+'</h3>' : '')+'<p>'+safe(detail)+'</p><footer>'+
+        (mine ? action('withdraw',item.declined?'Dismiss':'Withdraw') : action('approve','Approve','primary')+action('decline','Decline'))+
+        '</footer></article>';
+    }).join('')+'</section>';
+}
+
 function homePage() {
   const events = upcoming().slice(0, 3);
   return `
@@ -236,6 +281,7 @@ function homePage() {
     </section>
     <div class="dashboard-grid">
       <section aria-label="Chapter feed">
+        ${reviewPanel()}
         <button class="surface compose" data-action="new-post">${avatar(currentMember())}<span>Share something with the chapter…</span><b>${icon('plus', 20)}</b></button>
         <label class="find-post">${icon('search',18)}<input type="search" aria-label="Search posts" placeholder="Search posts or authors" id="find" value="${safe(query)}"></label>
         <div class="filters">${Object.entries({all:'Latest', popular:'Popular', mine:'My posts', saved:'Saved', pinned:'Pinned'}).map(([key,label]) =>
@@ -316,7 +362,7 @@ function calendarPage() {
     return `<button class="calendar-day ${day.getMonth() !== month.getMonth() ? 'outside' : ''} ${date === selectedKey ? 'selected' : ''} ${date === today ? 'today' : ''}" data-action="day" data-id="${date}" aria-label="${longDate(day)}${events.length ? `, ${events.length} ${events.length === 1 ? 'event' : 'events'}` : ''}" aria-pressed="${date === selectedKey}"><span>${day.getDate()}</span><span class="day-events">${events.slice(0, 2).map((event) => `<span>${safe(event.title)}</span>`).join('')}</span></button>`;
   }).join('');
   return `
-    <div class="page-heading"><div><h1>Calendar</h1><p>Chapter meetings, activities, and service events · Eastern Time</p></div>${isAdmin(currentMember()) ? `<button class="button primary" data-action="new-event">${icon('plus', 19)} New Event</button>` : ''}</div>
+    <div class="page-heading"><div><h1>Calendar</h1><p>Chapter meetings, activities, and service events · Eastern Time</p></div><button class="button primary" data-action="new-event">${icon('plus', 19)} ${canReview() ? 'New Event' : 'Pitch Event'}</button></div>
     <div class="calendar-layout">
       <section class="surface calendar-panel" aria-label="Monthly calendar">
         <div class="calendar-toolbar"><h2>${monthName(month)}</h2><div><button class="icon-button" data-action="prev-month" aria-label="Previous month">${icon('back', 18)}</button><button class="button secondary small-button" data-action="today">Today</button><button class="icon-button" data-action="next-month" aria-label="Next month">${icon('chevron', 18)}</button></div></div>
@@ -429,7 +475,7 @@ function membersPage() {
           ${avatar(person)}
           <button class="member-description author" data-action="person" data-id="${person.id}"><strong>${safe(person.name)}${person.id === data.memberId ? ' <small>· You</small>' : ''}</strong>${officeName(person) ? `<small>${officeName(person)}</small>` : ''}</button>
           ${canModerate(person) ? `<span class="pinned">${person.access === 'owner' ? 'Owner' : isAdmin(person) ? 'Admin' : 'Moderator'}</span>` : ''}
-          ${canManage ? `<button class="icon-button" data-action="member-role" data-id="${person.id}" aria-label="Edit role for ${safe(person.name)}">${icon('edit', 17)}</button>` : ''}
+          ${canManage && (canReview() || (person.group !== "Advisors" && person.access !== "owner")) ? `<button class="icon-button" data-action="member-role" data-id="${person.id}" aria-label="Edit role for ${safe(person.name)}">${icon('edit', 17)}</button>` : ''}
         </div>`).join('') || '<p class="empty">No members in this group.</p>'}</div>
       </section>`;
     }).join('')}</div>`;
@@ -455,9 +501,9 @@ function showProfile() {
   const profile = currentMember();
   showDialog('Your profile', `
     <form class="editor" data-form="profile">
-      <label>Display name<input name="name" value="${safe(profile.name)}" maxlength="60" required autofocus></label>
+      <label>First and last name<input name="name" value="${safe(profile.name)}" maxlength="60" required autofocus></label>
       <label>Bio <small>· Visible to members</small><textarea name="bio" maxlength="160" placeholder="Interests, projects, or a favorite quote">${safe(profile.bio)}</textarea></label>
-      <footer><button class="button primary">Save profile</button></footer>
+      ${installHelp()}<footer><button class="button primary">Save profile</button></footer>
     </form>
     ${preview ? '' : '<div class="profile-actions"><button class="button secondary" data-action="logout">Sign Out</button></div>'}`);
 }
@@ -466,8 +512,9 @@ function showInviteForm() {
   if (!isAdmin(currentMember())) return;
   showDialog('Invite Member', `
     <form class="editor" data-form="invite">
-      <label>Email<input type="email" name="email" maxlength="254" required autofocus></label>
-      <label>Member role<select name="group">${optionsFor(memberGroups, 'DeMolays')}</select></label>
+      <label>Email (optional)<input type="email" name="email" maxlength="254" placeholder="Leave blank for a code-only invite"></label>
+      <p class="form-note">Without an email, the first person to redeem the code gets the selected role. Only share it with the intended member.</p>
+      <label>Member role<select name="group">${optionsFor(canReview() ? memberGroups : memberGroups.filter(g => g !== 'Advisors'), 'DeMolays')}</select></label>
       <label>DeMolay office<select name="office"><option value="">No office</option>${offices.map(([id, name]) => option(id, name)).join('')}</select></label>
       <p class="form-note">Share the invitation code privately with the intended member. It expires in seven days.</p>
       <footer><button type="button" class="button secondary" data-action="close">Cancel</button><button class="button primary">Create Invitation</button></footer>
@@ -477,7 +524,7 @@ function showInviteForm() {
 function showInvitation(invite) {
   showDialog('Invitation created', `
     <div class="editor">
-      <p>Send the code privately to ${safe(invite.email)}. They can enter it from “I have an invitation” on the sign-in page.</p>
+      <p>Send the code privately to ${invite.email ? safe(invite.email) : "the intended member"}. ${invite.email ? "They must use that email." : "They can choose a username without an email."} They can enter it from “I have an invitation” on the sign-in page.</p>
       <label>Invitation code<input readonly autofocus value="${safe(invite.code)}"></label>
       <footer><button class="button secondary" data-action="close">Done</button></footer>
     </div>`);
@@ -487,7 +534,7 @@ function showRoleForm(person) {
   if (!isAdmin(currentMember()) || person === chapter) return;
   showDialog(`Edit role for ${safe(person.name)}`, `
     <form class="editor" data-form="member-role" data-id="${person.id}">
-      <label>Member role<select name="group" autofocus>${optionsFor(memberGroups, person.group)}</select></label>
+      <label>Member role<select name="group" autofocus>${optionsFor(canReview() ? memberGroups : memberGroups.filter(g => g !== 'Advisors'), person.group)}</select></label>
       <label ${person.group === 'DeMolays' ? '' : 'hidden'}>DeMolay office<select name="office">
         <option value="">No office</option>${offices.map(([id, name]) => option(id, name, person.office)).join('')}
       </select></label>
@@ -502,16 +549,16 @@ function showPostForm(post) {
     <form class="editor" data-form="post" data-id="${post?.id ?? ''}">
       <label>Title <small>(optional)</small><input name="title" maxlength="100" value="${safe(post?.title ?? '')}" placeholder="Give your post a title"></label>
       <label>Post<textarea name="body" maxlength="2000" placeholder="Share an update with your chapter…" required autofocus>${safe(post?.body ?? '')}</textarea></label>
-      <footer><button type="button" class="button secondary" data-action="close">Cancel</button><button class="button primary">${post ? 'Save changes' : 'Publish post'}</button></footer>
+      <footer><button type="button" class="button secondary" data-action="close">Cancel</button><button class="button primary">${!canReview() ? 'Submit for approval' : post ? 'Save changes' : 'Publish post'}</button></footer>
     </form>`);
 }
 
 function showEventForm(event) {
-  if (!isAdmin(currentMember())) return;
+  if (event && !canReview()) return;
   const day = calendarKey(selectedDay);
   const location = event?.location ?? '';
   const customLocation = location && !locations.includes(location);
-  showDialog(event ? 'Edit Event' : 'New Event', `
+  showDialog(event ? 'Edit Event' : canReview() ? 'New Event' : 'Pitch Event', `
     <form class="editor" data-form="event" ${event ? `data-id="${event.id}"` : ''}>
       <label>Event name<input name="title" value="${safe(event?.title)}" maxlength="80" placeholder="e.g. Chapter meeting" required autofocus></label>
       <div class="form-grid">
@@ -526,7 +573,7 @@ function showEventForm(event) {
       <label>Attire <small>(optional)</small><select name="attire"><option value="">Not specified</option>${optionsFor(attireOptions, event?.attire)}</select></label>
       ${event?.recurrence ? '<p class="form-note">Changes apply to this meeting only.</p>' : ''}
       <label>Details <small>(optional)</small><textarea name="details" maxlength="1000" placeholder="What should attendees know?">${safe(event?.details)}</textarea></label>
-      <footer><button type="button" class="button secondary" data-action="close">Cancel</button><button class="button primary">${event ? 'Save Changes' : 'Create Event'}</button></footer>
+      <footer><button type="button" class="button secondary" data-action="close">Cancel</button><button class="button primary">${!canReview() ? 'Submit for approval' : event ? 'Save Changes' : 'Create Event'}</button></footer>
     </form>`);
 }
 
@@ -553,7 +600,7 @@ function showEvent(event) {
         ${[true,false].map(going => `<button class="button secondary" data-action="rsvp" data-id="${event.id}" data-going="${going}" aria-pressed="${going ? attendance(event) : declined.includes(data.memberId)}" >${icon(going ? 'check' : 'close', 17)} ${going ? 'Going' : 'Not going'}</button>`).join('')}
       </div><p class="form-note">${preview ? 'This RSVP only changes your demo.' : 'Chapter members can see your response.'}</p>`}
       ${!preview && !started && attendance(event) ? pushPanel() : ''}
-      ${isAdmin(currentMember()) ? `<footer><button class="button secondary" data-action="edit-event" data-id="${event.id}">${icon('edit', 17)} Edit event</button></footer>` : ''}
+      ${canReview() ? `<footer><button class="button secondary" data-action="edit-event" data-id="${event.id}">${icon('edit', 17)} Edit event</button></footer>` : ''}
     </div>`);
 }
 
@@ -643,6 +690,12 @@ document.addEventListener('click', (event) => {
     return;
   }
   const button = event.target.closest('[data-action]');
+  if (button?.dataset.action === 'install-guide') {
+    if (dialog.open) dialog.close();
+    showInstallGuide();
+    return;
+  }
+  if (button?.dataset.action === 'close' && !data) { dialog.close(); return; }
   if (!data || !button) return;
   const { action, id } = button.dataset;
   if (preview && action === 'reset-demo') {
@@ -697,6 +750,14 @@ document.addEventListener('click', (event) => {
         await commitChange({ type: 'delete-post', id });
         dialog.close();
         flash('Post deleted.');
+      });
+      break;
+    case 'approve':
+    case 'decline':
+    case 'withdraw':
+      perform(async () => {
+        await commitChange({type:action,id});
+        flash(action === 'approve' ? 'Approved and published.' : action === 'decline' ? 'Submission declined.' : 'Submission removed.');
       });
       break;
     case 'new-post': showPostForm(); break;
@@ -849,6 +910,11 @@ document.addEventListener('submit', (event) => {
   const type = form.dataset.form;
   const id = form.dataset.id;
 
+  if ((type === 'activate' || type === 'profile') && !/\S\s+\S/u.test(input('name'))) {
+    form.elements.name.setCustomValidity('Enter your first and last name.');
+    form.elements.name.reportValidity();
+    return;
+  }
   if (type === 'login' || type === 'activate') {
     perform(async () => {
       await requestApi(type, { email: input('email'), code: input('code'), password: values.get('password'), name: input('name') });
@@ -890,6 +956,7 @@ document.addEventListener('submit', (event) => {
         if (!id) { postFilter = 'all'; query = ''; }
         await commitChange({ type: id ? 'edit-post' : type, id, title: input('title'), body: input('body') });
         dialog.close();
+        if (!canReview()) return flash('Submitted for approval. Track it on Home.');
         const posted = id || data.posts.filter(item => item.author === data.memberId)
           .sort((a, b) => Date.parse(b.created) - Date.parse(a.created))[0]?.id;
         app.querySelector(`[data-action="edit-post"][data-id="${posted}"]`)?.closest('.post').classList.add('added');
@@ -921,6 +988,7 @@ document.addEventListener('submit', (event) => {
       const location = input('location') === 'custom' ? input('customLocation') : input('location');
       perform(async () => {
         await commitChange({ type, id, title: input('title'), start: input('start'), end: input('end'), location, attire: input('attire'), details: input('details'), category: input('category') });
+        if (!canReview()) { dialog.close(); flash('Event submitted for approval. Track it on Home.'); return; }
         displayMonth(calendarDate(start));
         dialog.close();
         flash(id ? 'Event updated.' : 'Event created.');
@@ -952,6 +1020,17 @@ async function refresh() {
 }
 
 app.innerHTML = '<main class="auth-layout"><p role="status">Opening chapter hub…</p></main>';
-intro(loadSession());
+const ready = loadSession();
+intro(ready);
+ready.then(() => {
+  if (!installPlatform()) return;
+  try { if (localStorage.getItem('chapter-install-guide-v1')) return; } catch {}
+  const introLayer = document.getElementById('intro');
+  if (!introLayer) return showInstallGuide();
+  const observer = new MutationObserver(() => {
+    if (!introLayer.isConnected) { observer.disconnect(); showInstallGuide(); }
+  });
+  observer.observe(introLayer.parentNode, {childList:true});
+});
 setInterval(refresh, 15_000);
 document.addEventListener('visibilitychange', refresh);

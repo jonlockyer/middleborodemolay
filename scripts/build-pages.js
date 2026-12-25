@@ -14,7 +14,7 @@ await mkdir(output, { recursive: true });
 for (const asset of ['intro.js', 'styles.css', 'assets/chapter-mark.webp', 'assets/chapter-lodge.webp', 'assets/fonts', 'assets/paint.svg']) {
   await cp(join(source, asset), join(output, asset), { recursive: true });
 }
-const template = (await readFile(join(source, 'index.html'), 'utf8')).replace(/  <link rel="manifest".*>\n/, '');
+const template = (await readFile(join(source, 'index.html'), 'utf8')).replace(/  <link rel="(?:manifest|apple-touch-icon)".*>\n/g, '');
 const body = `
   <main class="auth-layout">
     <section class="surface auth-panel">
