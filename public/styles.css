@@ -673,3 +673,10 @@ body { background: radial-gradient(#ffad8010 1px, transparent 1px) 0 0/6px 6px, 
 .albums img,.photo-grid img{transition:transform .35s ease}
 .albums button:hover img,.album-grid button:hover img{transform:scale(1.055)}
 }
+
+.push-panel label{display:flex;align-items:flex-start;gap:12px;text-align:left;font-size:15px;font-weight:650;cursor:pointer;padding:8px 0;width:100%}
+.push-panel label input[type=checkbox]{appearance:auto;flex:none;width:20px;height:20px;accent-color:var(--orange);margin:2px 0;padding:0}
+.push-panel label small{display:block;color:#dbc9bc;font-size:13px;line-height:1.45;font-weight:400;margin-top:4px}
+.alert-buttons{display:flex;align-items:center;flex-wrap:wrap;gap:14px}
+.push-panel [role=status]:empty{display:none}
+dialog .push-panel{margin:0}

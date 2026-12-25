@@ -49,6 +49,7 @@ let selectedDay = calendarDate();
 let month = new Date(selectedDay.getFullYear(), selectedDay.getMonth(), 1);
 let activeContact;
 let mobileConversation = false;
+let launchedFromAlert = false;
 let postFilter = 'all';
 let query = '';
 let saved = new Set();
@@ -212,7 +213,10 @@ async function loadSession() {
     try { saved = new Set(JSON.parse(localStorage.getItem(savedKey()) || '[]')); }
     catch { /* Browsers may block local storage. */ }
     activeContact = contacts()[0]?.id;
+    const fromMessage=openMessageLink();
+    launchedFromAlert=fromMessage;
     render();
+    if(!fromMessage && !document.getElementById('intro'))setTimeout(offerAlerts,0);
   } catch (error) {
     showAuth(error.status === 401 ? '' : error.message);
   }
@@ -411,58 +415,102 @@ function messagesPage() {
     </div>`;
 }
 
-function pushPanel() {
-  if (preview) return '';
-  const supported = 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
-  const enabled = data.push?.enabled;
-  let hint = 'Alerts for events you’re going to, 24 hours, 1 hour and 15 minutes before start. Re-enable after signing in again.';
-  let available = true;
-  if (!data.push?.publicKey) {
-    hint = 'Device alerts require the HTTPS chapter site.';
-    available = false;
-  } else if (!supported) {
-    hint = 'Use a push-capable browser. On iPhone, add the site to your Home Screen and open it from there.';
-    available = false;
-  } else if (Notification.permission === 'denied') {
-    hint = 'Allow notifications in your browser settings to receive alerts.';
-    available = false;
-  }
-  return `<div class="surface push-panel"><strong>${icon('bell',18)} Device reminders</strong><p>${hint}</p>
-    ${available || enabled ? `<button class="button secondary" data-action="push">${enabled ? 'Turn off alerts' : 'Enable alerts'}</button>` : ''}
-    <span role="status"></span></div>`;
+function canPush() {
+  return !preview && data?.push?.publicKey && installPlatform() !== 'Apple' &&
+    'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window &&
+    Notification.permission !== 'denied';
+}
+
+function pushPanel(prompt=false) {
+  if(preview)return '';
+  const enabled=data.push?.enabled;
+  let hint='Choose which notifications to receive on this device. Sign-in expires after seven days.';
+  if(!data.push?.publicKey) hint='Device alerts require the HTTPS chapter site.';
+  else if(installPlatform()==='Apple') hint='On iPhone or iPad, add this site to your Home Screen and open the app from there to enable alerts.';
+  else if(window.Notification?.permission==='denied') hint='Allow notifications in your browser or device settings to receive alerts.';
+  else if(!canPush()) hint='This browser does not support push notifications.';
+  return `<div class="surface push-panel">
+    <strong>${icon('bell',20)} Notifications on this device</strong><p>${hint}</p>
+    ${canPush()?`<label><input type="checkbox" name="events" ${!enabled||data.push.events?'checked':''}><span>Event reminders<small>24 hours, 1 hour and 15 minutes before events marked Going.</small></span></label>
+    <label><input type="checkbox" name="messages" ${data.push.messages?'checked':''}><span>Direct messages<small>The sender’s name and a short message preview may appear on your lock screen. Tap to open the conversation.</small></span></label>`:''}
+    <div class="alert-buttons">
+      ${canPush()?`<button type="button" class="button primary" data-action="push">${enabled?'Save preferences':'Enable notifications'}</button>`:''}
+      ${enabled?'<button type="button" class="button secondary" data-action="push-off">Turn off alerts</button>':''}
+      ${prompt?'<button type="button" class="text-link" data-action="close">Not now</button>':''}
+    </div><p role="status"></p></div>`;
+}
+
+function offerAlerts() {
+  if(!canPush() || data.push.enabled || location.hash.startsWith('#messages/'))return;
+  if(document.hidden){document.addEventListener('visibilitychange',offerAlerts,{once:true});return;}
+  const key='chapter-alert-prompt:'+data.memberId;
+  try {if(sessionStorage.getItem(key))return;}catch{}
+  if(dialog.open){dialog.addEventListener('close',offerAlerts,{once:true});return;}
+  try{sessionStorage.setItem(key,'1');}catch{}
+  showDialog('Stay in the loop',pushPanel(true));
 }
 
 async function togglePush(button) {
-  const panel = button.closest('.push-panel');
-  button.disabled = true;
+  const panel=button.closest('.push-panel');
+  const off=button.dataset.action==='push-off';
+  const status=panel.querySelector('[role=status]');
+  const preferences={events:!!panel.querySelector('[name=events]')?.checked,
+    messages:!!panel.querySelector('[name=messages]')?.checked};
+  if(!off && !preferences.events && !preferences.messages){
+    status.textContent='Select at least one notification type.';return;
+  }
+  button.disabled=true;
   try {
-    let subscription = null;
-    if (!data.push.enabled) {
-      if (await Notification.requestPermission() !== 'granted') throw new Error('Notification permission was not granted.');
-      await navigator.serviceWorker.register('/sw.js');
-      const registration = await navigator.serviceWorker.ready;
-      const manager = registration.pushManager;
-      const old = await manager.getSubscription();
-      if (old) await old.unsubscribe();
-      subscription = await manager.subscribe({ userVisibleOnly: true, applicationServerKey: data.push.publicKey });
+    let subscription=null;
+    if(!off) {
+      const permission=Notification.permission==='granted'?'granted':await Notification.requestPermission();
+      if(permission!=='granted')throw new Error('Notifications were not allowed. You can enable them later in Settings.');
+      await navigator.serviceWorker.register('/sw.js?v=push5',{updateViaCache:'none'});
+      const manager=(await navigator.serviceWorker.ready).pushManager;
+      const key=data.push.publicKey.replace(/-/g,'+').replace(/_/g,'/');
+      const applicationServerKey=Uint8Array.from(atob(key.padEnd(Math.ceil(key.length/4)*4,'=')),c=>c.charCodeAt(0));
+      subscription=await manager.getSubscription();
+      if(subscription?.options?.applicationServerKey) {
+        const oldKey=new Uint8Array(subscription.options.applicationServerKey);
+        if(oldKey.length!==applicationServerKey.length || oldKey.some((byte,i)=>byte!==applicationServerKey[i])){
+          await subscription.unsubscribe();
+          subscription=null;
+        }
+      }
+      if(!subscription)subscription=await manager.subscribe({userVisibleOnly:true,applicationServerKey});
     }
-    data.push = await requestApi('push', { subscription });
-    if (!subscription && 'serviceWorker' in navigator) {
-      const registration = await navigator.serviceWorker.getRegistration();
-      const old = await registration?.pushManager?.getSubscription();
-      await old?.unsubscribe();
+    data.push=await requestApi('push',{subscription,preferences});
+    if(off && 'serviceWorker' in navigator) {
+      const registration=await navigator.serviceWorker.getRegistration();
+      const old=await registration?.pushManager?.getSubscription();
+      await old?.unsubscribe().catch(()=>{});
     }
-    panel.outerHTML = pushPanel();
+    if(dialog.contains(panel) && panel.querySelector('[data-action=close]'))dialog.close();
+    else panel.outerHTML=pushPanel();
     render();
-  } catch (error) {
-    panel.querySelector('[role=status]').textContent = error.message;
-    button.disabled = false;
+    flash(off?'Notifications off.':'Notification preferences saved.');
+  }catch(error){
+    status.textContent=error.message;
+    button.disabled=false;
   }
 }
 
+function openMessageLink() {
+  const id=/^#messages\/([a-f0-9-]{36})$/.exec(location.hash)?.[1];
+  if(!id || !data)return false;
+  const person=contacts().find(p=>data.conversations[threadKey(p.id)]?.some(m=>m.id===id && m.from===p.id));
+  view='messages';
+  mobileConversation=!!person;
+  if(person)activeContact=person.id;
+  history.replaceState(null,'',location.pathname+location.search+'#messages');
+  if(!person)flash('This message is unavailable for this account.');
+  return true;
+}
+
+
 function notificationsPage() {
   return `
-    <div class="page-heading"><div><h1>Notifications</h1><p>Reminders for events you’re going to.</p></div>${reminders().some((notice) => !notice.read) ? `<button class="button secondary" data-action="read-all">${icon('check', 18)} Mark all as read</button>` : ''}</div>
+    <div class="page-heading"><div><h1>Notifications</h1><p>Manage event reminders and direct message alerts.</p></div>${reminders().some((notice) => !notice.read) ? `<button class="button secondary" data-action="read-all">${icon('check', 18)} Mark all as read</button>` : ''}</div>
     ${pushPanel()}
     <section class="surface notices" aria-label="Event reminders">
       ${reminders().length ? reminders().map((notice) => `<button class="notice ${notice.read ? '' : 'unread'}" data-action="notice" data-id="${notice.id}"><span class="reminder-icon">${icon('bell', 20)}</span><span><strong>${safe(notice.title)}</strong><small>${notice.lead === 'soon' ? '15-minute reminder' : notice.lead === 'hour' ? '1-hour reminder' : '24-hour reminder'} · ${relativeTime(notice.created)}</small></span>${icon('chevron', 18)}</button>`).join('') : `<div class="notification-empty"><span class="reminder-icon">${icon('bell', 25)}</span><h2>You’re all caught up</h2><p>Reminders appear here for events marked Going at 24 hours, 1 hour and 15 minutes before start.</p><a class="button secondary" href="#calendar">View Calendar ${icon('arrow', 17)}</a></div>`}
@@ -851,6 +899,11 @@ window.addEventListener('hashchange', () => {
     showAuth();
     return;
   }
+  if (location.hash.startsWith('#messages/')) {
+    if (dialog.open) dialog.close();
+    location.reload();
+    return;
+  }
   const next = route();
   const navigating = next !== view;
   if (navigating) {
@@ -1004,6 +1057,9 @@ document.addEventListener('click', async (event) => {
     case 'logout':
       perform(async () => {
         await requestApi('logout', {});
+        try { sessionStorage.removeItem('chapter-alert-prompt:'+data.memberId); } catch {}
+        if ('serviceWorker' in navigator) navigator.serviceWorker.getRegistration()
+          .then(reg=>reg?.getNotifications()).then(list=>list?.forEach(n=>n.close())).catch(()=>{});
         data = null;
         history.replaceState(null, '', location.pathname + location.search);
         showAuth();
@@ -1014,6 +1070,7 @@ document.addEventListener('click', async (event) => {
     case 'edit-event': showEventForm(chapterEvent); break;
     case 'event': showEvent(chapterEvent); break;
     case 'close': dialog.close(); break;
+    case 'push-off':
     case 'push': perform(() => togglePush(button)); break;
     case 'rsvp':
       if (!chapterEvent) break;
@@ -1136,7 +1193,7 @@ document.addEventListener('submit', (event) => {
   if (type === 'login' || type === 'activate') {
     perform(async () => {
       await requestApi(type, { email: input('email'), code: input('code'), password: values.get('password'), name: input('name') });
-      history.replaceState(null, '', location.pathname + location.search);
+      if (!location.hash.startsWith('#messages/')) history.replaceState(null, '', location.pathname + location.search);
       view = 'home';
       await loadSession();
     }, form);
@@ -1242,18 +1299,22 @@ async function refresh() {
 }
 
 app.innerHTML = '<main class="auth-layout"><p role="status">Opening chapter hub…</p></main>';
-if(!preview && 'serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js',{updateViaCache:'none'}).catch(()=>{});
+if(!preview && 'serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js?v=push5',{updateViaCache:'none'}).catch(()=>{});
 const ready = loadSession();
 intro(ready);
 ready.then(() => {
-  if (!installPlatform()) return;
-  try { if (localStorage.getItem('chapter-install-guide-v1')) return; } catch {}
-  const introLayer = document.getElementById('intro');
-  if (!introLayer) return showInstallGuide();
-  const observer = new MutationObserver(() => {
-    if (!introLayer.isConnected) { observer.disconnect(); showInstallGuide(); }
+  function afterIntro() {
+    let installedGuideSeen=false;
+    try { installedGuideSeen=!!localStorage.getItem('chapter-install-guide-v1'); } catch {}
+    if(installPlatform() && !installedGuideSeen)showInstallGuide();
+    if(!launchedFromAlert)offerAlerts();
+  }
+  const layer=document.getElementById('intro');
+  if(!layer)return afterIntro();
+  const observer=new MutationObserver(()=>{
+    if(!layer.isConnected){observer.disconnect();afterIntro();}
   });
-  observer.observe(introLayer.parentNode, {childList:true});
+  observer.observe(layer.parentNode,{childList:true});
 });
 setInterval(refresh, 15_000);
 document.addEventListener('visibilitychange', refresh);

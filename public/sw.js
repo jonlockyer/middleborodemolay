@@ -1,5 +1,13 @@
 self.addEventListener('push', event => {
-  const { start, tag } = event.data.json();
+  const payload = event.data.json();
+  if (payload.type === 'dm' && /^[a-f0-9-]{36}$/.test(payload.id)) {
+    event.waitUntil(self.registration.showNotification(payload.sender, {
+      body: payload.preview, tag: 'dm-'+payload.id, icon: '/assets/hub-192.png',
+      data: {message:payload.id}
+    }));
+    return;
+  }
+  const { start, tag } = payload;
   const minutes = Math.ceil((Date.parse(start) - Date.now()) / 60000);
   if (minutes <= 0) return;
   const duration = minutes >= 120 ? 'about ' + Math.round(minutes / 60) + ' hours' : minutes + (minutes === 1 ? ' minute' : ' minutes');
@@ -11,7 +19,9 @@ self.addEventListener('push', event => {
 
 self.addEventListener('notificationclick', event => {
   event.notification.close();
-  event.waitUntil(self.clients.openWindow('/#notifications'));
+  const id=event.notification.data?.message;
+  const path=/^[a-f0-9-]{36}$/.test(id) ? '/#messages/'+id : '/#notifications';
+  event.waitUntil(self.clients.openWindow(path));
 });
 
 // Keep private content off disk. Only handle failed navigations, never API traffic.
