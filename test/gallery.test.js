@@ -1,0 +1,60 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {mkdtempSync} from 'node:fs';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+import sharp from 'sharp';
+process.env.CHAPTER_DB=join(mkdtempSync(join(tmpdir(),'hub-gallery-')),'test.sqlite');
+const {openDatabase}=await import('../lib/database.js');
+const {changeChapter,snapshot}=await import('../lib/chapter.js');
+const {prepareAttachments,visiblePhoto}=await import('../lib/media.js');
+const {serveFeed,subscription}=await import('../lib/services.js');
+const {api}=await import('../lib/api.js');
+
+test('private attachments share the review and deletion lifecycle of a post',async t=>{
+  const db=openDatabase(); t.after(()=>db.close());
+  const author={id:'poster'},reader={id:'member'},advisor={id:'advisor',group:'Advisors'};
+  const jpeg=await sharp({create:{width:1920,height:1280,channels:3,background:'#fc8a55'}}).jpeg().toBuffer();
+  const photos=[jpeg.toString('base64')];
+  const images=await prepareAttachments({photos});
+  assert.equal((await sharp(images[0].jpeg).metadata()).width,1600);
+  await assert.rejects(prepareAttachments({photos:['x']}),{status:400});
+  await assert.rejects(prepareAttachments({photos:Array(7).fill(photos[0])}),{status:400});
+  changeChapter(db,author,{type:'post',body:''},images);
+  const item=snapshot(db,advisor).submissions[0],id=item.fields.photos[0];
+  assert(!visiblePhoto(db,reader,id));
+  assert(visiblePhoto(db,advisor,id));
+  assert(visiblePhoto(db,author,id));
+  changeChapter(db,advisor,{type:'approve',id:item.id});
+  assert(visiblePhoto(db,reader,id));
+  const postId=item.fields.id;
+  assert.throws(()=>changeChapter(db,author,{type:'edit-post',id:postId,keepPhotos:['not-owned']}),{status:400});
+  changeChapter(db,author,{type:'delete-post',id:postId});
+  assert(!visiblePhoto(db,reader,id));
+  assert.equal(db.prepare('SELECT count(*) n FROM post_photos').get().n,0);
+});
+
+test('subscription sends only event basics and revokes access',async t=>{
+  const db=openDatabase(); t.after(()=>db.close());
+  const owner={id:'owner',access:'owner'};
+  db.prepare("INSERT INTO accounts(id,email,name,member_group,password) VALUES ('owner','owner','Owner Name','DeMolays','dummy')").run();
+  const {token}=subscription(db,owner,'create');
+  assert.equal(subscription(db,owner,'create').token,token);
+  const state=JSON.parse(db.prepare('SELECT state FROM chapter_state').get().state);
+  state.events.push({id:'published',title:'Trip',location:'Lodge',start:new Date(Date.now()+86400000).toISOString(),end:new Date(Date.now()+90000000).toISOString(),attendees:['internalUser'],details:'Private notes'});
+  db.prepare('UPDATE chapter_state SET state=?').run(JSON.stringify(state));
+  const call=async path=>{
+    const result={writeHead(status){this.status=status},end(body){this.body=body}};
+    await api(db,{method:'GET',headers:{}},result,path);
+    return result;
+  };
+  const url='/api/calendar/'+token+'.ics';
+  const result=await call(url);
+  assert.equal(result.status,200);
+  assert.match(result.body,/SUMMARY:Trip/);
+  assert.doesNotMatch(result.body,/internalUser|Private notes/);
+  subscription(db,owner,'revoke');
+  assert.equal((await call(url)).status,404);
+  assert.equal((await call('/api/albums')).status,401);
+  assert.equal((await call('/api/post-photo/secret')).status,401);
+});

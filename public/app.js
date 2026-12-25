@@ -1,3 +1,4 @@
+import { cropProfile,compressPost } from './images.js';
 import { calendarFile, exportWindow } from './export.js';
 import { intro } from './intro.js';
 import { chapter, preview, requestApi } from './data.js';
@@ -5,6 +6,7 @@ import { conversationKey, canModerate, isAdmin, memberGroups, officeName, office
 import { attireOptions, calendarDate, calendarKey, chapterInput, chapterInstant, chapterTimeZone, eventsWithMeetings, locations, scheduledEvent } from './schedule.js';
 
 const paths = {
+  photos: '<rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="9" cy="10" r="2"/><path d="m4 18 5-5 3 3 4-5 5 6"/>',
   save: '<path d="M5 3h14v18l-7-5-7 5Z"/>',
   trash: '<path d="M3 6h18M9 6V3h6v3M6 6l1 15h10l1-15M10 10v7m4-7v7"/>',
   users: '<circle cx="9" cy="8" r="3"/><path d="M3 20v-2a4 4 0 0 1 4-4h4a4 4 0 0 1 4 4v2M16 5a3 3 0 0 1 0 6m5 9v-2a4 4 0 0 0-3-4"/>',
@@ -78,7 +80,7 @@ let toastTimer;
 
 function route() {
   const section = location.hash.slice(1);
-  return ['calendar', 'messages', 'members', 'notifications'].includes(section) ? section : 'home';
+  return ['calendar', 'photos', 'messages', 'members', 'notifications'].includes(section) ? section : 'home';
 }
 
 function member(id) {
@@ -150,6 +152,7 @@ function byStart(first, second) {
 function nav() {
   const items = [['home', 'Home', 'home'], ['calendar', 'Calendar', 'calendar'], ['messages', 'Messages', 'message'], ['members', 'Members', 'users'], ['notifications', 'Notifications', 'bell']];
   const unread = reminders().filter((notice) => !notice.read).length;
+  if(!preview) items.splice(2,0,['photos','Photos','photos']);
   return items.map(([id, label, glyph]) => `<a href="#${id}" class="nav-link ${view === id ? 'active' : ''}" ${view === id ? 'aria-current="page"' : ''} title="${label}">${icon(glyph, 21)}<span>${label}</span>${id === 'notifications' && unread ? `<small class="nav-count">${unread}</small>` : ''}</a>`).join('');
 }
 
@@ -216,8 +219,8 @@ async function loadSession() {
 }
 
 function render() {
-  const titles = { home: 'Middleboro DeMolay', calendar: 'Calendar', messages: 'Messages', members: 'Members', notifications: 'Notifications' };
-  const content = { home: homePage, calendar: calendarPage, messages: messagesPage, members: membersPage, notifications: notificationsPage };
+  const titles = { home: 'Middleboro DeMolay', calendar: 'Calendar', photos:'Photos', messages: 'Messages', members: 'Members', notifications: 'Notifications' };
+  const content = { home: homePage, calendar: calendarPage, photos:photosPage, messages: messagesPage, members: membersPage, notifications: notificationsPage };
   const unread = reminders().some((notice) => !notice.read);
   const profile = currentMember();
   app.innerHTML = `
@@ -265,7 +268,7 @@ function reviewPanel() {
       const when = time => eventFormat(time,{month:'short',day:'numeric',year:'numeric'})+' '+clock(time,chapterTimeZone);
       const detail = item.kind === 'event' ? [when(f.start)+' – '+when(f.end)+' ET',f.category,f.location,f.attire,f.details].filter(Boolean).join('\n') : f.body;
       return '<article><small>'+kind+' · '+(mine ? status : safe(member(item.author).name))+'</small>'+
-        (f.title ? '<h3>'+safe(f.title)+'</h3>' : '')+'<p>'+safe(detail)+'</p><footer>'+
+        (f.title ? '<h3>'+safe(f.title)+'</h3>' : '')+'<p>'+safe(detail)+'</p>'+photoGrid(f.photos)+'<footer>'+
         (mine ? action('withdraw',item.declined?'Dismiss':'Withdraw') : action('approve','Approve','primary')+action('decline','Decline'))+
         '</footer></article>';
     }).join('')+'</section>';
@@ -321,7 +324,7 @@ function postCard(post) {
         </div>
         ${post.pinned ? `<span class="pinned">${icon('pin', 13)} Pinned</span>` : ''}
       </header>
-      <div class="post-content">${post.title ? `<h3>${safe(post.title)}</h3>` : ''}<p>${safe(post.body)}</p></div>
+      <div class="post-content">${post.title ? `<h3>${safe(post.title)}</h3>` : ''}<p>${safe(post.body)}</p>${photoGrid(post.photos)}</div>
       <footer class="post-actions">
         <button class="reaction ${liked ? 'liked' : ''}" data-action="like" data-id="${post.id}" aria-pressed="${liked}" aria-label="Like, ${likeCount} likes">${icon('heart', 18)} ${likeCount}</button>
         <button class="reaction" data-action="comments" data-id="${post.id}" aria-expanded="${expanded}">${icon('message', 18)} ${post.comments.length} <span>${post.comments.length === 1 ? 'comment' : 'comments'}</span></button>
@@ -365,7 +368,7 @@ function calendarPage() {
   }).join('');
   return `
     <div class="page-heading"><div><h1>Calendar</h1><p>Chapter meetings, activities, and service events · Eastern Time</p></div><button class="button primary" data-action="new-event">${icon('plus', 19)} ${canReview() ? 'New Event' : 'Pitch Event'}</button></div>
-    ${preview ? '' : '<div class="calendar-export"><button class="button secondary" data-action="export-calendar">Add to Google Calendar</button><small>Next four months · Calendar file</small></div>'}
+    ${preview ? '' : '<div class="calendar-export"><button class="button primary" data-action="subscribe">Connect Google Calendar</button><small>Auto-updates · Next four months</small><button class="text-link" data-action="export-calendar">Download once</button></div>'}
     <div class="calendar-layout">
       <section class="surface calendar-panel" aria-label="Monthly calendar">
         <div class="calendar-toolbar"><h2>${monthName(month)}</h2><div><button class="icon-button" data-action="prev-month" aria-label="Previous month">${icon('back', 18)}</button><button class="button secondary small-button" data-action="today">Today</button><button class="icon-button" data-action="next-month" aria-label="Next month">${icon('chevron', 18)}</button></div></div>
@@ -500,6 +503,105 @@ function showDialog(title, content) {
   (dialog.querySelector('[autofocus]') ?? dialog.querySelector('[data-action="close"]')).focus();
 }
 
+function photoGrid(ids=[],album=false) {
+  return ids.length ? '<div class="photo-grid'+(album?' album-grid':'')+'">'+ids.map((id,i)=>
+    `<button type="button" data-action="enlarge" data-id="${safe(id)}" aria-label="Open photo ${i+1}"><img alt="" decoding="async" loading="lazy" src="/api/${album?'albums/thumb':'post-photo'}/${safe(id)}"></button>`
+  ).join('')+'</div>':'';
+}
+
+function enlargePhoto(button) {
+  const grid=button.closest('.photo-grid');
+  const group=[...grid.querySelectorAll('button')];
+  let position=group.indexOf(button);
+  const viewer=document.createElement('dialog');
+  viewer.className='lightbox';
+  viewer.innerHTML='<img alt="Chapter photo"><footer><button class="button secondary" aria-label="Previous photo">←</button><span></span><button class="button secondary" aria-label="Next photo">→</button><button class="button primary">Close</button></footer>';
+  const [prev,next,close]=viewer.querySelectorAll('button');
+  const paint=delta=>{
+    position=(position+group.length+delta)%group.length;
+    const image=viewer.querySelector('img');
+    image.src=group[position].querySelector('img').src.replace('/albums/thumb/','/albums/image/');
+    viewer.querySelector('span').textContent=(position+1)+' / '+group.length;
+  };
+  prev.onclick=()=>paint(-1);
+  next.onclick=()=>paint(1);
+  close.onclick=()=>viewer.close();
+  viewer.onkeydown=e=>{if(e.key==='ArrowRight')paint(1);if(e.key==='ArrowLeft')paint(-1)};
+  let start=0;
+  viewer.ontouchstart=e=>{start=e.touches[0].clientX};
+  viewer.ontouchend=e=>{const dx=e.changedTouches[0].clientX-start;if(Math.abs(dx)>65)paint(dx<0?1:-1)};
+  viewer.onclose=()=>viewer.remove();
+  document.body.append(viewer);
+  paint(0);viewer.showModal();
+}
+
+let albumIndex=null, activeAlbum='', archiveLoaded=0;
+function photosPage() {
+  if(!albumIndex || Date.now()-archiveLoaded>120000) {
+    requestApi('albums').then(rows=>{
+      if(!data)return;
+      albumIndex=new Map();
+      for(const {album,id} of rows){
+        if(!albumIndex.has(album))albumIndex.set(album,[]);
+        albumIndex.get(album).push(id);
+      }
+      archiveLoaded=Date.now();
+      if(view==='photos')render();
+    }).catch(()=>{const status=document.querySelector('#archive-load');if(status)status.textContent='Could not load albums. Reopen Photos to retry.'});
+    return '<p id="archive-load" role="status">Opening the chapter archive…</p>';
+  }
+  if(activeAlbum && albumIndex.has(activeAlbum)) {
+    const ids=albumIndex.get(activeAlbum);
+    return `<button class="text-link" data-action="all-albums">← All albums</button><div class="page-heading"><h1>${safe(activeAlbum)}</h1><span>${ids.length} photos</span></div>${photoGrid(ids,true)}`;
+  }
+  const total=[...albumIndex.values()].reduce((sum,ids)=>sum+ids.length,0);
+  return `<div class="page-heading"><div><h1>Photos</h1><p>${albumIndex.size} albums · ${total.toLocaleString()} photos · Members only</p></div><button class="button secondary" data-action="refresh-albums">Refresh</button></div>
+    <div class="albums">${[...albumIndex].map(([title,ids])=>`<button data-action="album" data-id="${safe(title)}"><img loading="lazy" alt="" src="/api/albums/thumb/${ids[0]}"><span><strong>${safe(title)}</strong><small>${ids.length} ${ids.length===1?'photo':'photos'}</small></span></button>`).join('')}</div>`;
+}
+
+function postPreviews(form) {
+  form.querySelector('.attachments').innerHTML=(form.filesToPost||[]).map((photo,i)=>
+    `<button type="button" data-action="drop-photo" data-id="${i}" aria-label="Remove photo ${i+1}"><img alt="" src="${photo.id?'/api/post-photo/'+safe(photo.id):'data:image/jpeg;base64,'+photo.jpeg}"><span>×</span></button>`).join('');
+}
+
+async function attachFiles(input) {
+  const form=input.form;
+  const files=Array.from(input.files);
+  const status=form.querySelector('.upload-progress');
+  const submit=form.querySelector('button.primary');
+  const items=form.filesToPost;
+  submit.disabled=input.disabled=true;
+  try {
+    if(files.length+items.length>6)throw new Error('Choose up to six photos per post.');
+    for(const [i,file] of files.entries()){
+      status.textContent='Compressing photo '+(i+1)+' of '+files.length+'…';
+      items.push({jpeg:await compressPost(file)});
+      postPreviews(form);
+    }
+  }catch(error){showError(error,form)}
+  finally{status.textContent='';input.value='';submit.disabled=input.disabled=false}
+}
+
+async function openSubscription(create=false) {
+  const {token}=await requestApi('subscription',{action:create?'create':'status'});
+  if (!token) {
+    showDialog('Connect Google Calendar',`<div class="editor"><p>Subscribe once to follow the next four months of chapter events. New events and changes appear when Google refreshes your subscription.</p>
+      <p class="form-note">Your private link includes titles, times and locations. Anyone with the link can read them until you revoke it. Keep it private. Google will not get photos, attendee lists or messages.</p>
+      <button class="button primary" data-action="create-feed">Create my private link</button></div>`);
+    return;
+  }
+  const url=location.origin+'/api/calendar/'+token+'.ics';
+  const google='https://calendar.google.com/calendar/render?cid='+encodeURIComponent(url.replace('https:','webcal:'));
+  showDialog('Subscribe to chapter events',`<div class="editor">
+    <p>On a computer, open Google Calendar and confirm the subscription once. It appears as a separate calendar on your devices.</p>
+    <a class="button primary" rel="noopener noreferrer" target="_blank" href="${safe(google)}">Open Google Calendar</a>
+    <p class="form-note">If Google doesn’t show a prompt, copy the private link and use Other calendars → + → From URL. Previous personal imports can still appear twice.</p>
+    <button class="button secondary" data-action="copy-feed">Copy private link</button>
+    <input aria-label="Private subscription link" readonly hidden value="${safe(url)}">
+    <button class="text-link" data-action="revoke-feed">Revoke this link</button>
+  </div>`);
+}
+
 async function preparePhoto(input) {
   const form = input.form;
   const file = input.files[0];
@@ -507,16 +609,11 @@ async function preparePhoto(input) {
   const save = form.querySelector('button.primary');
   save.disabled = true;
   try {
-    if (file.size > 15*1024*1024 || !/^image\/(jpeg|png|webp|heic|heif|avif)$/i.test(file.type))
-      throw new Error('Choose a photo under 15 MB in JPEG, PNG, WebP, HEIC or AVIF format.');
-    const bitmap = await createImageBitmap(file);
-    const side = Math.min(bitmap.width, bitmap.height);
-    const canvas = form.querySelector('canvas');
-    const ctx = canvas.getContext('2d');
-    ctx.fillStyle = '#211b18';
-    ctx.fillRect(0,0,160,160);
-    ctx.drawImage(bitmap,(bitmap.width-side)/2,(bitmap.height-side)/2,side,side,0,0,160,160);
-    bitmap.close();
+    const cropped=await cropProfile(file);
+    if(!cropped)return;
+    const canvas=form.querySelector('canvas');
+    const ctx=canvas.getContext('2d');
+    ctx.drawImage(cropped,0,0,160,160);
     const pixels = ctx.getImageData(0,0,160,160).data;
     let rgb = '';
     for (let i=0;i<pixels.length;i+=4) rgb+=String.fromCharCode(pixels[i],pixels[i+1],pixels[i+2]);
@@ -586,7 +683,7 @@ function showProfile() {
         <div class="photo-current">${avatar(profile)}</div><canvas hidden width="160" height="160" aria-label="New profile picture"></canvas>
         <div><label class="button secondary">Choose photo<input type="file" name="picture" accept="image/jpeg,image/png,image/webp,image/heic,image/heif,image/avif"></label>
         <button class="text-link" type="button" data-action="remove-photo" ${profile.photo?'':'hidden'}>Remove photo</button></div>
-      </div><p class="form-note">Visible to signed-in members. Your photo is cropped to a square when you save.</p>`}
+      </div><p class="form-note">Visible to signed-in members. Drag and zoom to frame your photo. Large photos are resized automatically.</p>`}
       <label>First and last name<input name="name" value="${safe(profile.name)}" maxlength="60" required autofocus></label>
       <label>Bio <small>· Visible to members</small><textarea name="bio" maxlength="160" placeholder="Interests, projects, or a favorite quote">${safe(profile.bio)}</textarea></label>
       ${installHelp()}<footer><button class="button primary">Save profile</button></footer>
@@ -634,9 +731,15 @@ function showPostForm(post) {
   showDialog(post ? 'Edit post' : 'New post', `
     <form class="editor" data-form="post" data-id="${post?.id ?? ''}">
       <label>Title <small>(optional)</small><input name="title" maxlength="100" value="${safe(post?.title ?? '')}" placeholder="Give your post a title"></label>
-      <label>Post<textarea name="body" maxlength="2000" placeholder="Share an update with your chapter…" required autofocus>${safe(post?.body ?? '')}</textarea></label>
-      <footer><button type="button" class="button secondary" data-action="close">Cancel</button><button class="button primary">${!canReview() ? 'Submit for approval' : post ? 'Save changes' : 'Publish post'}</button></footer>
+      <label>Post<textarea name="body" maxlength="2000" placeholder="Share an update with your chapter…" autofocus>${safe(post?.body ?? '')}</textarea></label>
+       ${preview?'':'<div class="photo-editor"><label class="button secondary">Add photos<input type="file" name="postImages" accept="image/jpeg,image/png,image/heic,image/heif,image/webp,image/avif" multiple></label><small>Up to six · Automatically compressed</small></div><span class="upload-progress" role="status"></span><div class="attachments"></div>'}
+        <footer><button type="button" class="button secondary" data-action="close">Cancel</button><button class="button primary">${!canReview() ? 'Submit for approval' : post ? 'Save changes' : 'Publish post'}</button></footer>
     </form>`);
+  if(!preview){
+    const form=dialog.querySelector('form');
+    form.filesToPost=(post?.photos??[]).map(id=>({id}));
+    postPreviews(form);
+  }
 }
 
 function showEventForm(event) {
@@ -770,7 +873,7 @@ dialog.addEventListener('close', () => {
   }
 });
 
-document.addEventListener('click', (event) => {
+document.addEventListener('click', async (event) => {
   if (event.target === dialog) {
     dialog.close();
     return;
@@ -869,6 +972,22 @@ document.addEventListener('click', (event) => {
       location.hash = 'messages';
       render();
       break;
+    case 'album': activeAlbum=id; render(); window.scrollTo(0,0);break;
+    case 'refresh-albums': archiveLoaded=0;render();break;
+    case 'all-albums': activeAlbum='';render();break;
+    case 'enlarge': enlargePhoto(button);break;
+    case 'drop-photo': button.form.filesToPost.splice(Number(id),1); postPreviews(button.form);break;
+    case 'subscribe': perform(()=>openSubscription());break;
+    case 'create-feed':perform(()=>openSubscription(true));break;
+    case 'copy-feed':{
+      const input=dialog.querySelector('input[readonly]');
+      try{await navigator.clipboard.writeText(input.value);button.textContent='Private link copied';}
+      catch{input.hidden=false;input.select();}
+      break;
+    }
+    case 'revoke-feed':
+      perform(async()=>{await requestApi('subscription',{action:'revoke'});dialog.close();flash('Link revoked. Remove the old subscription from Google Calendar.');});
+      break;
     case 'export-calendar': showCalendarExport(); break;
     case 'remove-photo': {
       const form=button.form;
@@ -965,6 +1084,7 @@ document.addEventListener('click', (event) => {
 
 document.addEventListener('change', (event) => {
   const field = event.target;
+  if(field.name==='postImages'){attachFiles(field);return;}
   if (field.name === 'picture') { preparePhoto(field); return; }
   if (field.name === 'location') {
     const custom = field.form.elements.customLocation;
@@ -1052,10 +1172,11 @@ document.addEventListener('submit', (event) => {
       }, form);
       break;
     case 'post':
-      if (!requireText('body')) return;
+      if(form.querySelector('button.primary').disabled)return;
+      if(!form.filesToPost?.length && !requireText('body'))return;
       perform(async () => {
         if (!id) { postFilter = 'all'; query = ''; }
-        await commitChange({ type: id ? 'edit-post' : type, id, title: input('title'), body: input('body') });
+        await commitChange({ type: id ? 'edit-post' : type, id, title: input('title'), body: input('body'), keepPhotos:form.filesToPost?.filter(p=>p.id).map(p=>p.id), photos:form.filesToPost?.filter(p=>p.jpeg).map(p=>p.jpeg) });
         dialog.close();
         if (!canReview()) return flash('Submitted for approval. Track it on Home.');
         const posted = id || data.posts.filter(item => item.author === data.memberId)
@@ -1121,6 +1242,7 @@ async function refresh() {
 }
 
 app.innerHTML = '<main class="auth-layout"><p role="status">Opening chapter hub…</p></main>';
+if(!preview && 'serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js',{updateViaCache:'none'}).catch(()=>{});
 const ready = loadSession();
 intro(ready);
 ready.then(() => {

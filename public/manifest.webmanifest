@@ -1,7 +1,9 @@
 {
   "name": "Middleboro DeMolay",
   "short_name": "Middleboro DeMolay",
-  "start_url": "/",
+  "id": "/",
+  "scope": "/",
+  "start_url": "/?launch=home",
   "display": "standalone",
   "background_color": "#100e0d",
   "theme_color": "#100e0d",

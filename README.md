@@ -53,3 +53,11 @@ GitHub Pages serves the landing page and the interactive demo. Run `npm run buil
 Run `npm test` for isolated checks. Use a separate `CHAPTER_DB` path, leave `NODE_ENV` and `APP_ORIGIN` unset, run `npm run owner -- you@example.org`, then `npm run dev`. Open http://127.0.0.1:3000. The server requires invitations in every mode.
 
 The public `/demo/` path in the Pages build uses fictional data and saves edits in this browser only. Reset demo restores the original content. It does not connect to the chapter API. Anyone with the link can view it.
+
+## Chapter photos and calendar subscriptions
+
+The Photos tab reads a private archive.sqlite next to the chapter database. Keep this separate database in restricted storage and back it up after imports. The gallery is a snapshot. Editing Drive sharing or deleting a source photo will not change an imported copy. Keep all databases, credentials and media outside public/ and Git. A gallery archive has a photos table with id (64 hex characters), album, thumb and image JPEG blobs, and a unique digest. Post attachments are stored separately in the main chapter database and follow the post review workflow.
+
+For automatic updates, choose Calendar → Connect Google Calendar from a computer and confirm the subscription once. The link grants read access to titles, locations and times in a four-month rolling window. Do not share it. Revoking a link blocks future downloads. Remove the subscription in Google Calendar to remove its existing copies.
+
+On iPhone, remove an outdated shortcut, open the portal in Safari, and add it to the Home Screen with Open as Web App enabled. The recovery page handles failed launches once the service worker is installed. No private event or photo data is stored by the service worker.

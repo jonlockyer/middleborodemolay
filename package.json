@@ -15,6 +15,7 @@
     "node": ">=22.13"
   },
   "dependencies": {
+    "sharp": "^0.35.6",
     "web-push": "^4.0.0"
   }
 }

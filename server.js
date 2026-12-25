@@ -23,7 +23,8 @@ createServer(async (request, response) => {
   const path = request.url.split('?')[0];
   response.setHeader('X-Content-Type-Options', 'nosniff');
   response.setHeader('Referrer-Policy', 'no-referrer');
-  response.setHeader('Content-Security-Policy', "default-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'");
+  response.setHeader('Content-Security-Policy', "default-src 'self'; img-src 'self' data: blob:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'");
+  if (path==='/sw.js') response.setHeader('Service-Worker-Allowed','/');
   if (path.startsWith('/api/')) {
     await api(db, request, response, path);
     return;

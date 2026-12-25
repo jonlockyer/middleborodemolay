@@ -632,3 +632,44 @@ body { background: radial-gradient(#ffad8010 1px, transparent 1px) 0 0/6px 6px, 
 .editor .export-list label{display:flex;align-items:center;gap:12px;border-bottom:1px solid #ffffff20;padding:12px 4px;cursor:pointer}
 .editor .export-list input{flex:0 0 19px;width:19px;height:19px;margin:0;accent-color:var(--orange)}
 .export-list small{display:block;margin-top:5px}
+
+.crop-editor{width:min(420px,94vw);background:radial-gradient(ellipse at 100% 0,#512c1b,transparent 55%),#181410;border:1px solid #ff904650;padding:20px;overflow:auto}
+.crop-head small,.crop-editor label{color:var(--orange);font-weight:800;letter-spacing:.12em;font-size:11px}
+.crop-head h2{margin:4px 0 14px}
+.crop-frame{position:relative;border:2px solid var(--orange);border-radius:22px;overflow:hidden;box-shadow:0 0 24px #ff7f3824}
+.crop-frame canvas{width:100%;display:block;touch-action:none;cursor:grab}
+.crop-frame canvas:active{cursor:grabbing}
+.crop-frame:after,.crop-frame i{position:absolute;inset:0;pointer-events:none;content:""}
+.crop-frame:after{background:linear-gradient(to right,transparent 33%,#ffffff50 33%,#ffffff50 33.3%,transparent 33.3%,transparent 66%,#ffffff50 66%,#ffffff50 66.3%,transparent 66.3%),linear-gradient(to bottom,transparent 33%,#ffffff50 33%,#ffffff50 33.3%,transparent 33.3%,transparent 66%,#ffffff50 66%,#ffffff50 66.3%,transparent 66.3%)}
+.crop-frame i{border-radius:50%;border:1px dashed #fff9;box-shadow:0 0 0 80px #15090052}
+.crop-editor p{font-size:13px;color:#d5c0b3;text-align:center;margin:12px 0}
+.crop-editor label{display:flex;align-items:center;gap:14px}
+.crop-editor input[type=range]{flex:1;min-width:0;accent-color:var(--orange);padding:0}
+.crop-editor footer,.lightbox footer{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:12px;flex-wrap:wrap}
+.photo-grid,.attachments,.albums{display:grid;gap:8px;grid-template-columns:repeat(2,minmax(0,1fr));margin-top:12px}
+.photo-grid button,.attachments button,.albums button{overflow:hidden;position:relative;padding:0;border-radius:12px;background:#1b1614;text-align:left}
+.photo-grid img,.attachments img,.albums img{display:block;width:100%;height:100%;object-fit:cover}
+.photo-grid button{aspect-ratio:4/3}
+.photo-grid:not(.album-grid) button:only-child{grid-column:1/-1;aspect-ratio:auto}
+.photo-grid:not(.album-grid) button:only-child img{max-height:520px;object-fit:contain}
+.attachments{grid-template-columns:repeat(3,minmax(0,1fr))}
+.attachments button{aspect-ratio:1}
+.attachments span{position:absolute;top:5px;right:5px;background:#111d;color:white;border-radius:50%;width:25px;text-align:center;font-size:20px}
+.albums{grid-template-columns:repeat(auto-fill,minmax(min(235px,100%),1fr));gap:18px}
+.albums button{aspect-ratio:1.2;border:1px solid #ffffff26}
+.albums span{position:absolute;inset:auto 0 0;padding:42px 16px 16px;background:linear-gradient(transparent,#100805ef);color:#fff}
+.albums strong{display:block;font-size:18px;line-height:1.2}
+.albums small{display:block;color:#ffae74;font-weight:700;margin-top:6px}
+.album-grid{grid-template-columns:repeat(auto-fill,minmax(min(174px,44%),1fr))}
+.lightbox{width:min(1000px,96vw);padding:12px;background:#120f0e}
+.lightbox img{width:100%;height:70dvh;object-fit:contain}
+.lightbox span{font-variant-numeric:tabular-nums;color:#ffb188}
+@media(max-width:760px){.sidebar nav:has(a[href="#photos"]){grid-template-columns:repeat(6,minmax(0,1fr))}.sidebar nav:has(a[href="#photos"]) .nav-link>span{font-size:clamp(7px,2.1vw,10px)}}
+@media(prefers-reduced-motion:no-preference){
+@keyframes cropEnter{from{opacity:0;transform:translateY(24px) scale(.93)}to{opacity:1;transform:none}}
+@keyframes ringEnter{from{opacity:0;transform:scale(1.35) rotate(-25deg)}to{opacity:1;transform:none}}
+.crop-editor[open],.lightbox[open],.attachments button,.photo-editor canvas:not([hidden]){animation:cropEnter .35s cubic-bezier(.2,.9,.3,1.18)}
+.crop-frame i{animation:ringEnter .6s ease-out}
+.albums img,.photo-grid img{transition:transform .35s ease}
+.albums button:hover img,.album-grid button:hover img{transform:scale(1.055)}
+}

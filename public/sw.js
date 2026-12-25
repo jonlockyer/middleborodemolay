@@ -13,3 +13,22 @@ self.addEventListener('notificationclick', event => {
   event.notification.close();
   event.waitUntil(self.clients.openWindow('/#notifications'));
 });
+
+// Keep private content off disk. Only handle failed navigations, never API traffic.
+self.addEventListener('install',event=>event.waitUntil(self.skipWaiting()));
+self.addEventListener('activate',event=>event.waitUntil(self.clients.claim()));
+self.addEventListener('fetch',event=>{
+  const url=new URL(event.request.url);
+  if(event.request.mode!=='navigate'||url.origin!==self.location.origin||url.pathname!=='/')return;
+  event.respondWith((async()=>{
+    try{
+      const page=await fetch(event.request);
+      if(page.status<500 && page.status!==530)return page;
+    }catch{}
+    try{
+      const retry=await fetch('/',{cache:'no-store'});
+      if(retry.ok)return retry;
+    }catch{}
+    return new Response('<!doctype html><html lang="en"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Middleboro DeMolay</title><body style="color:#fff;background:#171310;font:17px system-ui;margin:12vh 9vw"><h1 style="color:#ff873f">Middleboro DeMolay</h1><p>The chapter server could not be reached. Check your internet connection and try again.</p><p><a style="color:#ffad76" href="/">Reconnect</a></p><p>If Safari works but the icon does not, remove the old icon and add this site again from Safari.</p></body></html>',{headers:{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store'}});
+  })());
+});
