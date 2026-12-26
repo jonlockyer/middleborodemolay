@@ -903,3 +903,10 @@ dialog.event-picker[open]{display:flex;flex-direction:column;gap:14px;height:min
   .top-actions{gap:5px}
 }
 @media(max-width:700px){.avatar.chapter-avatar{background:transparent;border:0;box-shadow:none}}
+
+/* Keep mobile field text large enough to prevent automatic focus zoom. */
+@media (max-width: 700px), (any-pointer: coarse) {
+  input:not([type="file"],[type="hidden"],[type="range"],[type="checkbox"],[type="radio"]), textarea, select, [contenteditable="true"] {
+    font-size: max(16px, 1rem) !important;
+  }
+}
