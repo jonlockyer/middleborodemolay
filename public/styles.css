@@ -751,3 +751,28 @@ dialog.gallery-viewer[open]{display:flex;flex-direction:column;width:min(1100px,
 .message-item .photo-grid{width:min(55vw,280px);display:block;margin:6px 0}
 .message-item .photo-grid button{width:100%;max-height:260px}
 @media(max-width:520px){.gallery-viewer footer,.gallery-viewer footer div{gap:4px}.gallery-viewer button{padding:0 9px;font-size:13px}.gallery-viewer .lens button{font-size:22px}}
+
+.agenda-events li{padding:10px 0;border-top:1px solid var(--border);overflow-wrap:anywhere}
+.agenda-events li p{margin:4px 0;white-space:pre-line}
+.agenda-events li small{color:#ecc3a8}
+.tagged-event{display:grid;gap:10px;margin:10px 0;padding:13px;background:linear-gradient(140deg,#39271d,#1a1614);border:1px solid #fb995a52;border-radius:15px;text-align:left;min-width:0;overflow-wrap:anywhere}
+.tagged-event button{color:inherit;background:none;border:0}
+.tagged-event>button{display:grid;gap:5px;text-align:left;padding:0;font-size:13px;color:#d8cbc2}
+.tagged-event strong{font-size:16px;color:var(--text)}
+.tagged-event small{display:flex;gap:6px;align-items:center;color:var(--orange);font-weight:600;font-size:12px}
+.tag-description{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+.tagged-event>div{display:flex;gap:6px}
+.tagged-event>div button{flex:1;min-height:41px;border-radius:11px;border:1px solid #ffffff2a;font-size:13px;font-weight:600;padding:5px}
+.tagged-event button[aria-pressed=true]{background:var(--orange);color:#21120b}
+.message-item:has(.tagged-event){width:min(92%,390px);max-width:92%;flex-shrink:0}
+.message-form{flex-wrap:wrap}
+.message-form input{min-width:0;flex:1}
+.chat-tag{position:relative;display:grid;place-items:center;width:40px;height:42px;background:#ffffff0c;border-radius:12px;color:var(--orange);overflow:hidden}
+.chat-tag.chosen{background:var(--orange);color:#21120b}
+.chat-tag select{position:absolute;inset:0;opacity:0;width:100%;height:100%;cursor:pointer;font-size:16px}
+.chat-tag:focus-within{outline:2px solid var(--orange)}
+.tag-preview{order:-1;flex:0 0 100%;font-size:13px;color:var(--orange);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tag-preview:empty{display:none}
+.pull-ready:before{content:'Release to refresh';position:fixed;z-index:800;top:calc(env(safe-area-inset-top) + 12px);left:50%;transform:translateX(-50%);background:#3b281d;color:#ffa96f;border-radius:24px;padding:12px 20px;font-size:14px;pointer-events:none}
+.calendar-day .nav-count{position:absolute;right:1px;top:1px;min-width:16px;height:16px;font-size:10px;padding:0 4px;pointer-events:none}
+.agenda-part header{flex-wrap:nowrap}

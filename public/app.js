@@ -161,6 +161,16 @@ function bubble(n) {
   return n ? '<small class="nav-count" aria-label="'+n+' unread">'+(n>99?'99+':n)+'</small>' : '';
 }
 
+function dateBadges(){
+  if(view!=='calendar')return;
+  const ids=new Set(activity('calendar').map(row=>row.item));
+  const unread=data.events.filter(event=>ids.has(event.id));
+  for(const day of app.querySelectorAll('.calendar-day')){
+    day.querySelector('.nav-count')?.remove();
+    const count=eventsOn(new Date(day.dataset.id+'T12:00:00'),unread).length;
+    if(count)day.insertAdjacentHTML('beforeend',bubble(count));
+  }
+}
 function newEvents() {
   const ids=new Set(activity('calendar').map(row=>row.item));
   const events=data.events.filter(event=>ids.has(event.id)).sort(byStart);
@@ -189,6 +199,7 @@ async function acknowledge(items) {
     }
     const list=app.querySelector('.recent-events');
     if(list)list.outerHTML=newEvents();
+    dateBadges();
   }catch{
     // Keep counters intact and retry when the view refreshes.
   }finally{ids.forEach(id=>pendingReads.delete(id));}
@@ -297,7 +308,7 @@ function notesPage(){
 function render() {
   arrivals(data);
   if(view==='notes'&&!isMC()){view='home';history.replaceState(null,'','#home')}
-  if(view==='notes'&&notebookUI){app.querySelector('nav').innerHTML=nav();return}
+  if(view==='notes'&&notebookUI){app.querySelector('nav').innerHTML=nav();notebookUI.update(data.events);return}
   closeNotes();
   const titles = { notes:'Chapter Notes', home: 'Middleboro DeMolay', calendar: 'Calendar', photos:'Photos', messages: 'Messages', members: 'Members', notifications: 'Notifications' };
   const content = { notes:notesPage, home: homePage, calendar: calendarPage, photos:photosPage, messages: messagesPage, members: membersPage, notifications: notificationsPage };
@@ -325,6 +336,7 @@ function render() {
       </header>
       <main class="page" id="main">${content[view]()}</main>
     </div>`;
+  dateBadges();
   if(view==='notes')notebookUI=mountNotebook(app.querySelector('.notebook'),data.events,requestApi,safe,()=>{
     closeNotes();location.hash='home';loadSession();
   });
@@ -352,7 +364,7 @@ function reviewPanel() {
       const when = time => eventFormat(time,{month:'short',day:'numeric',year:'numeric'})+' '+clock(time,chapterTimeZone);
       const detail = item.kind === 'event' ? [when(f.start)+' – '+when(f.end)+' ET',f.category,f.location,f.attire,f.details].filter(Boolean).join('\n') : f.body;
       return '<article><small>'+kind+' · '+(mine ? status : safe(member(item.author).name))+'</small>'+
-        (f.title ? '<h3>'+safe(f.title)+'</h3>' : '')+'<p>'+safe(detail)+'</p>'+photoGrid(f.photos)+'<footer>'+
+        (f.title ? '<h3>'+safe(f.title)+'</h3>' : '')+'<p>'+safe(detail)+'</p>'+photoGrid(f.photos)+eventCard(f.eventId)+'<footer>'+
         (mine ? action('withdraw',item.declined?'Dismiss':'Withdraw') : action('approve','Approve','primary')+action('decline','Decline'))+
         '</footer></article>';
     }).join('')+'</section>';
@@ -408,7 +420,7 @@ function postCard(post) {
         </div>
         ${post.pinned ? `<span class="pinned">${icon('pin', 13)} Pinned</span>` : ''}
       </header>
-      <div class="post-content">${post.title ? `<h3>${safe(post.title)}</h3>` : ''}<p>${safe(post.body)}</p>${photoGrid(post.photos)}</div>
+      <div class="post-content">${post.title ? `<h3>${safe(post.title)}</h3>` : ''}<p>${safe(post.body)}</p>${photoGrid(post.photos)}${eventCard(post.eventId)}</div>
       <footer class="post-actions">
         <button class="reaction ${liked ? 'liked' : ''}" data-action="like" data-id="${post.id}" aria-pressed="${liked}" aria-label="Like, ${likeCount} likes">${icon('heart', 18)} ${likeCount}</button>
         <button class="reaction" data-action="comments" data-id="${post.id}" aria-expanded="${expanded}">${icon('message', 18)} ${post.comments.length} <span>${post.comments.length === 1 ? 'comment' : 'comments'}</span></button>
@@ -419,6 +431,38 @@ function postCard(post) {
         <form class="comment-form" data-form="comment" data-id="${post.id}"><input name="body" aria-label="Comment" placeholder="Write a comment…" maxlength="500" required><button class="button primary send-button" aria-label="Send comment">${icon('send')}</button></form>
       </div>` : ''}
     </article>`;
+}
+
+function eventSelect(selected,chat=false){
+  if(preview)return '';
+  const today=calendarDate();
+  const dates=Array.from({length:14},(_,i)=>new Date(today.getFullYear(),today.getMonth()+i-1,1));
+  const choices=eventsWithMeetings(data.events,dates);
+  if(selected&&!choices.some(e=>e.id===selected)&&eventById(selected))choices.push(eventById(selected));
+  const options=choices.sort((a,b)=>{const past=Date.parse(a.end)<Date.now(),other=Date.parse(b.end)<Date.now();return past===other?(past?-1:1)*byStart(a,b):Number(past)-Number(other)}).map(e=>'<option value="'+safe(e.id)+'" '+(e.id===selected?'selected':'')+'>'+safe(eventFormat(e.start,{month:'short',day:'numeric',year:'numeric'})+' · '+e.title)+'</option>').join('');
+  const picker='<select name="eventId" aria-label="Tag event"><option value="">'+(chat?'No event':'No event tagged')+'</option>'+options+'</select>';
+  return chat?'<label class="chat-tag" title="Tag event">'+icon('calendar',20)+picker+'</label><output class="tag-preview"></output>':'<label>Tag event <small>(optional)</small>'+picker+'</label>';
+}
+app.addEventListener('change',e=>{
+  if(!e.target.matches('.chat-tag select'))return;
+  const label=e.target.closest('label');
+  label.classList.toggle('chosen',!!e.target.value);
+  label.nextElementSibling.textContent=e.target.value?e.target.selectedOptions[0].textContent:'';
+});
+function eventCard(id){
+  if(!id)return '';
+  const event=eventById(id);
+  if(!event)return '<small>Event unavailable</small>';
+  const ended=Date.parse(event.end)<=Date.now();
+  const declined=event.declined||[];
+  return '<section class="tagged-event"><button type="button" data-action="event" data-id="'+safe(id)+'">'+
+    '<small>'+icon('calendar',15)+' '+safe(event.category)+' · View details</small><strong>'+safe(event.title)+'</strong>'+
+    '<span>'+safe(eventSpan(event))+'</span>'+
+    (event.location?'<span>'+safe(event.location)+'</span>':'')+
+    (event.attire?'<span>Attire · '+safe(event.attire)+'</span>':'')+
+    (event.details?'<span class="tag-description">'+safe(event.details)+'</span>':'')+'</button>'+
+    (ended?'<small>Ended · '+event.attendees.length+' going · '+declined.length+' not going</small>':
+    '<div>'+[true,false].map(going=>'<button type="button" data-action="rsvp" data-id="'+safe(id)+'" data-going="'+going+'" aria-pressed="'+(going?attendance(event):declined.includes(data.memberId))+'">'+(going?'Going · '+event.attendees.length:'Not going · '+declined.length)+'</button>').join('')+'</div>')+'</section>';
 }
 
 function eventRow(event) {
@@ -489,9 +533,9 @@ function messagesPage() {
       <section class="conversation" aria-label="Chat with ${safe(person.name)}">
         <header class="conversation-header"><button class="icon-button message-back" data-action="back-messages" aria-label="Back to conversations">${icon('back', 18)}</button>${avatar(person)}<strong>${safe(person.name)}</strong></header>
         <div class="message-history">
-          ${history.length ? history.map((message) => `<div class="message-item ${message.from === data.memberId ? 'outgoing' : ''}"><p>${safe(message.body)}</p>${message.photoRef?photoGrid([message.photoRef.id],message.photoRef.source==="archive"):""}<time datetime="${message.created}">${shortDate(message.created)} · ${clock(message.created)}</time></div>`).join('') : `<div class="empty">Start a conversation with ${safe(person.name)}.</div>`}
+          ${history.length ? history.map((message) => `<div class="message-item ${message.from === data.memberId ? 'outgoing' : ''}"><p>${safe(message.body)}</p>${message.photoRef?photoGrid([message.photoRef.id],message.photoRef.source==="archive"):""}${eventCard(message.eventId)}<time datetime="${message.created}">${shortDate(message.created)} · ${clock(message.created)}</time></div>`).join('') : `<div class="empty">Start a conversation with ${safe(person.name)}.</div>`}
         </div>
-        <form class="message-form" data-form="message"><input name="body" aria-label="Message" placeholder="Write a message…" maxlength="1500" required autocomplete="off"><button class="button primary send-button" aria-label="Send message">${icon('send', 21)}</button></form>
+        <form class="message-form" data-form="message">${eventSelect(null,true)}<input name="body" aria-label="Message" placeholder="Write a message…" maxlength="1500" autocomplete="off"><button class="button primary send-button" aria-label="Send message">${icon('send', 21)}</button></form>
       </section>
     </div>`;
 }
@@ -843,6 +887,7 @@ function showPostForm(post) {
   showDialog(post ? 'Edit post' : 'New post', `
     <form class="editor" data-form="post" data-id="${post?.id ?? ''}">
       <label>Title <small>(optional)</small><input name="title" maxlength="100" value="${safe(post?.title ?? '')}" placeholder="Give your post a title"></label>
+      ${eventSelect(post?.eventId)}
       <label>Post<textarea name="body" maxlength="2000" placeholder="Share an update with your chapter…" autofocus>${safe(post?.body ?? '')}</textarea></label>
        ${preview?'':'<div class="photo-editor"><label class="button secondary">Add photos<input type="file" name="postImages" accept="image/jpeg,image/png,image/heic,image/heif,image/webp,image/avif" multiple></label><small>Up to six · Automatically compressed</small></div><span class="upload-progress" role="status"></span><div class="attachments"></div>'}
         <footer><button type="button" class="button secondary" data-action="close">Cancel</button><button class="button primary">${!canReview() ? 'Submit for approval' : post ? 'Save changes' : 'Publish post'}</button></footer>
@@ -1149,7 +1194,9 @@ document.addEventListener('click', async (event) => {
       if (!chapterEvent) break;
       perform(async () => {
         const going = button.dataset.going === 'true';
-        await commitChange({ type: 'rsvp', id, going });
+        data=await requestApi('change',{type:'rsvp',id,going});
+        if(view==='messages')patchChat();else render();
+        if(!button.closest('dialog'))return flash(going?'Going · RSVP saved':'Not going · Reminders off');
         showEvent(eventById(id));
         const selected = dialog.querySelector('[data-action="rsvp"][aria-pressed=true]');
         selected?.classList.add('pop');
@@ -1305,10 +1352,10 @@ document.addEventListener('submit', (event) => {
       break;
     case 'post':
       if(form.querySelector('button.primary').disabled)return;
-      if(!form.filesToPost?.length && !requireText('body'))return;
+      if(!input('eventId')&&!form.filesToPost?.length && !requireText('body'))return;
       perform(async () => {
         if (!id) { postFilter = 'all'; query = ''; }
-        await commitChange({ type: id ? 'edit-post' : type, id, title: input('title'), body: input('body'), keepPhotos:form.filesToPost?.filter(p=>p.id).map(p=>p.id), photos:form.filesToPost?.filter(p=>p.jpeg).map(p=>p.jpeg) });
+        await commitChange({ type: id ? 'edit-post' : type, id, eventId:input('eventId'), title: input('title'), body: input('body'), keepPhotos:form.filesToPost?.filter(p=>p.id).map(p=>p.id), photos:form.filesToPost?.filter(p=>p.jpeg).map(p=>p.jpeg) });
         dialog.close();
         if (!canReview()) return flash('Submitted for approval. Track it on Home.');
         const posted = id || data.posts.filter(item => item.author === data.memberId)
@@ -1319,9 +1366,9 @@ document.addEventListener('submit', (event) => {
       break;
     case 'comment':
     case 'message':
-      if (!requireText('body')) return;
+      if (!input('eventId')&&!requireText('body')) return;
       perform(async () => {
-        await commitChange({ type, id: type === 'message' ? activeContact : id, body: input('body') });
+        await commitChange({ type, id: type === 'message' ? activeContact : id, body: input('body'),eventId:input('eventId') });
         const latest = type === 'message' ? app.querySelector('.message-item:last-child')
           : app.querySelector(`.comment-form[data-id="${id}"]`)?.previousElementSibling;
         latest?.classList.add('added');
@@ -1351,6 +1398,65 @@ document.addEventListener('submit', (event) => {
     }
   }
 });
+
+function patchChat(){
+  const pane=app.querySelector('.message-history');
+  if(!pane||!contacts().some(p=>p.id===activeContact)){
+    activeContact=contacts()[0]?.id;render();return;
+  }
+  const fresh=document.createElement('template');
+  fresh.innerHTML=messagesPage();
+  const history=fresh.content.querySelector('.message-history');
+  pane.lastElementChild?.classList.remove('added');
+  const top=pane.scrollTop, follow=pane.scrollHeight-top-pane.clientHeight<24;
+  if(pane.innerHTML!==history.innerHTML){
+    pane.replaceChildren(...history.childNodes);
+    pane.scrollTop=follow?pane.scrollHeight:top;
+    if(follow)pane.lastElementChild?.classList.add('added');
+  }
+  const picker=app.querySelector('.chat-tag select');
+  if(picker&&document.activeElement!==picker){
+    const selected=picker.value;
+    const updated=fresh.content.querySelector('.chat-tag select');
+    if(updated&&(!selected||Array.from(updated.options).some(o=>o.value===selected))){
+      picker.replaceChildren(...updated.childNodes);picker.value=selected;
+      picker.dispatchEvent(new Event('change',{bubbles:true}));
+    }
+  }
+  const list=app.querySelector('.contacts-list');
+  list.replaceChildren(...fresh.content.querySelector('.contacts-list').childNodes);
+  app.querySelector('#contact-search').dispatchEvent(new Event('input',{bubbles:true}));
+  app.querySelector('.sidebar nav').innerHTML=nav();
+  const bell=app.querySelector('.top-bell');
+  bell.querySelector('.nav-count')?.remove();
+  bell.insertAdjacentHTML('beforeend',bubble(reminders().filter(n=>!n.read).length));
+  watchActivity();
+}
+app.addEventListener('scroll',e=>{
+  if(e.target.matches?.('.message-history'))watchActivity();
+},true);
+let pull;
+app.addEventListener('touchstart',e=>{
+  pull=view==='home'&&scrollY<=0&&e.touches.length===1&&e.target.closest('main')&&!e.target.closest('input,form,textarea,select')?e.touches[0]:null;
+},{passive:true});
+app.addEventListener('touchmove',e=>{
+  if(!pull||e.touches.length!==1){pull=null;return}
+  const t=e.touches[0],dy=t.clientY-pull.clientY;
+  if(dy<0||Math.abs(t.clientX-pull.clientX)>dy){pull=null;return}
+  if(e.cancelable)e.preventDefault();
+  document.body.classList.toggle('pull-ready',dy>=70);
+},{passive:false});
+app.addEventListener('touchcancel',()=>{pull=null;document.body.classList.remove('pull-ready')});
+app.addEventListener('touchend',async e=>{
+  document.body.classList.remove('pull-ready');
+  const start=pull;pull=null;
+  if(!start||view!=='home'||e.changedTouches[0].clientY-start.clientY<70)return;
+  if(document.activeElement.matches('input,textarea')||[...app.querySelectorAll('form input')].some(i=>i.value))return flash('Finish your draft before refreshing.');
+  flash('Checking for new posts…');
+  for(let i=0;polling&&i<20;i++)await new Promise(resolve=>setTimeout(resolve,100));
+  const ok=await refresh();
+  flash(ok?'Feed up to date':'Could not refresh. Try again.');
+},{passive:true});
 
 function slide(direction){
   if(!matchMedia('(prefers-reduced-motion: reduce)').matches)
@@ -1412,6 +1518,9 @@ function showBanner(){
       await notebookUI?.save();
       const fresh=await requestApi('state');
       if(!data||fresh.memberId!==account)return;
+      if(view==='messages'&&row.section==='messages'&&row.sender===activeContact&&app.querySelector('.message-history')?.getClientRects().length){
+        data=fresh;patchChat();const pane=app.querySelector('.message-history');pane.scrollTop=pane.scrollHeight;watchActivity();return;
+      }
       await notebookUI?.save();
       data=fresh;view=row.section;query='';postFilter='all';
       mobileConversation=view==='messages';
@@ -1433,7 +1542,16 @@ async function refresh() {
     if(latest.memberId!==data.memberId){location.reload();return}
     arrivals(latest);
     const editing=document.activeElement.matches('input, textarea, select')||[...app.querySelectorAll('form input,form textarea')].some(el=>el.value!==el.defaultValue);
-    if ((notebookUI||(!document.querySelector('dialog[open]')&&!editing)) && JSON.stringify(latest) !== JSON.stringify(previous)) {
+    const changed=JSON.stringify(latest)!==JSON.stringify(previous);
+    if(changed&&view==='messages'&&app.querySelector('.message-history')&&!document.querySelector('dialog[open]')){
+      data=latest;patchChat();return true;
+    }
+    if(changed&&editing&&!notebookUI) {
+      data.unread=latest.unread;
+      const navEl=app.querySelector('.sidebar nav');
+      if(navEl)navEl.innerHTML=nav();
+    }
+    if ((notebookUI||(!document.querySelector('dialog[open]')&&!editing)) && changed) {
       data = latest;
       activeContact ??= contacts()[0]?.id;
       render();
@@ -1441,6 +1559,7 @@ async function refresh() {
         flash('You have an event reminder.');
       }
     }
+    return !editing;
   } catch (error) {
     if (error.status === 401) showError(error);
   } finally {
@@ -1466,7 +1585,9 @@ ready.then(() => {
   });
   observer.observe(layer.parentNode,{childList:true});
 });
-setInterval(refresh, 5000);
+setInterval(refresh, 3000);
+window.addEventListener('online',refresh);
+window.addEventListener('focus',refresh);
 window.addEventListener('resize',watchActivity);
 document.addEventListener('visibilitychange',watchActivity);
 document.addEventListener('visibilitychange', refresh);
