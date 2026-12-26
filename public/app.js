@@ -254,6 +254,7 @@ function showInstallGuide() {
 }
 
 function showAuth(error = '') {
+  document.querySelector('.event-picker')?.close();
   closeNotes();clearAlerts();document.querySelector('.gallery-viewer')?.close();
   dialog.replaceChildren();
   if (dialog.open) dialog.close();
@@ -341,6 +342,7 @@ function render() {
     closeNotes();location.hash='home';loadSession();
   });
   if (view === 'messages') {
+    fitChat();
     const history = app.querySelector('.message-history');
     if (history) history.scrollTop = history.scrollHeight;
   }
@@ -435,20 +437,84 @@ function postCard(post) {
 
 function eventSelect(selected,chat=false){
   if(preview)return '';
+  const event=eventById(selected);
+  return '<div class="event-attachment '+(chat?'compact':'')+'">'+
+    '<button type="button" class="pick-event" aria-label="Tag event" aria-haspopup="dialog">'+icon('calendar',20)+(chat?'':'Tag event')+'</button>'+
+    '<input type="hidden" name="eventId" value="'+safe(selected)+'">'+
+    '<div class="picked-event" '+(event?'':'hidden')+'><button type="button" class="pick-event" aria-label="Change event">'+
+    '<strong>'+safe(event?.title)+'</strong><small>'+(event?safe(eventSpan(event)):'')+'</small></button>'+
+    '<button type="button" aria-label="Remove event" class="remove-event">×</button></div></div>';
+}
+document.addEventListener('click',e=>{
+  const trigger=e.target.closest('.pick-event,.remove-event');
+  if(!trigger)return;
+  const attachment=trigger.closest('.event-attachment');
+  const field=attachment.querySelector('[name=eventId]'),chip=attachment.querySelector('.picked-event');
+  function choose(event){
+    field.value=event?.id||'';
+    chip.hidden=!event;
+    chip.querySelector('strong').textContent=event?.title||'';
+    chip.querySelector('small').textContent=event?eventSpan(event):'';
+  }
+  if(trigger.matches('.remove-event')){choose(null);attachment.querySelector('button').focus();return}
   const today=calendarDate();
   const dates=Array.from({length:14},(_,i)=>new Date(today.getFullYear(),today.getMonth()+i-1,1));
-  const choices=eventsWithMeetings(data.events,dates);
-  if(selected&&!choices.some(e=>e.id===selected)&&eventById(selected))choices.push(eventById(selected));
-  const options=choices.sort((a,b)=>{const past=Date.parse(a.end)<Date.now(),other=Date.parse(b.end)<Date.now();return past===other?(past?-1:1)*byStart(a,b):Number(past)-Number(other)}).map(e=>'<option value="'+safe(e.id)+'" '+(e.id===selected?'selected':'')+'>'+safe(eventFormat(e.start,{month:'short',day:'numeric',year:'numeric'})+' · '+e.title)+'</option>').join('');
-  const picker='<select name="eventId" aria-label="Tag event"><option value="">'+(chat?'No event':'No event tagged')+'</option>'+options+'</select>';
-  return chat?'<label class="chat-tag" title="Tag event">'+icon('calendar',20)+picker+'</label><output class="tag-preview"></output>':'<label>Tag event <small>(optional)</small>'+picker+'</label>';
-}
-app.addEventListener('change',e=>{
-  if(!e.target.matches('.chat-tag select'))return;
-  const label=e.target.closest('label');
-  label.classList.toggle('chosen',!!e.target.value);
-  label.nextElementSibling.textContent=e.target.value?e.target.selectedOptions[0].textContent:'';
+  const events=eventsWithMeetings(data.events,dates);
+  const current=eventById(field.value);
+  if(current&&!events.some(event=>event.id===current.id))events.push(current);
+  const sheet=document.createElement('dialog');
+  sheet.className='event-picker';
+  sheet.setAttribute('aria-label','Tag event');
+  sheet.innerHTML='<header><h2>Tag an event</h2><button aria-label="Close picker">×</button></header>'+
+    '<label>'+icon('search',18)+'<input type="search" aria-label="Search events" placeholder="Search by event, month or place"></label>'+
+    '<div class="pick-tabs"><button>Upcoming</button><button>Past</button></div><div class="pick-results"></div>';
+  const search=sheet.querySelector('input'),list=sheet.querySelector('.pick-results');
+  const tabs=[...sheet.querySelectorAll('.pick-tabs button')];
+  let past=!!current&&Date.parse(current.end)<=Date.now();
+  function draw(){
+    tabs.forEach((tab,i)=>tab.setAttribute('aria-pressed',String(Boolean(i)===past)));
+    const query=search.value.trim().toLowerCase();
+    const matches=events.filter(event=>(Date.parse(event.end)<=Date.now())===past&&
+      [event.title,event.location,event.category,eventSpan(event),eventFormat(event.start,{month:'long',year:'numeric'})].join(' ').toLowerCase().includes(query))
+      .sort((a,b)=>past?byStart(b,a):byStart(a,b));
+    let last='';
+    list.innerHTML=matches.map(event=>{
+      const month=eventFormat(event.start,{month:'long',year:'numeric'});
+      const heading=last===month?'':'<h3>'+safe(month)+'</h3>';
+      last=month;
+      const selected=event.id===field.value;
+      return heading+'<button data-pick="'+safe(event.id)+'" aria-pressed="'+selected+'">'+
+        '<span class="pick-day">'+eventFormat(event.start,{weekday:'short'})+'<b>'+eventFormat(event.start,{day:'numeric'})+'</b></span>'+
+        '<span><strong>'+safe(event.title)+'</strong><small>'+clock(event.start,chapterTimeZone)+' ET'+(event.location?' · '+safe(event.location):'')+'</small></span>'+
+        icon(selected?'check':'plus',18)+'</button>';
+    }).join('')||'<p class="empty">No '+(past?'past':'upcoming')+' events found.</p>';
+    list.scrollTop=0;
+  }
+  sheet.querySelector('header button').onclick=()=>sheet.close();
+  sheet.onclick=ev=>{if(ev.target===sheet)sheet.close()};
+  tabs.forEach((tab,i)=>tab.onclick=()=>{past=Boolean(i);draw()});
+  search.oninput=draw;
+  list.onclick=ev=>{
+    const row=ev.target.closest('[data-pick]');
+    if(!row)return;
+    choose(events.find(event=>event.id===row.dataset.pick));
+    sheet.close();
+  };
+  sheet.onclose=()=>sheet.remove();
+  document.body.append(sheet);draw();sheet.showModal();
 });
+function fitChat(){
+  const thread=app.querySelector('.messages-layout.show-thread');
+  if(!thread)return;
+  const pane=thread.querySelector('.message-history');
+  const follow=pane.scrollHeight-pane.scrollTop-pane.clientHeight<32;
+  thread.style.setProperty('--chat-height',(window.visualViewport?.height||innerHeight)+'px');
+  thread.style.setProperty('--chat-offset',(window.visualViewport?.offsetTop||0)+'px');
+  if(follow)pane.scrollTop=pane.scrollHeight;
+}
+window.visualViewport?.addEventListener('resize',fitChat);
+window.visualViewport?.addEventListener('scroll',fitChat);
+
 function eventCard(id){
   if(!id)return '';
   const event=eventById(id);
@@ -528,12 +594,12 @@ function messagesPage() {
     <div class="surface messages-layout ${mobileConversation ? 'show-thread' : ''}">
       <section class="contacts" aria-label="Conversations">
         <label class="contact-search">${icon('search', 17)}<input id="contact-search" type="search" placeholder="Search members" aria-label="Search members"></label>
-        <div class="contacts-list">${contacts().map(contactRow).join('')}<div id="no-results" class="empty" hidden>No members found.</div></div>
+        <div class="contacts-list">${contacts().sort((a,b)=>{const last=p=>Date.parse(data.conversations[threadKey(p.id)]?.at(-1)?.created)||0;return last(b)-last(a)}).map(contactRow).join('')}<div id="no-results" class="empty" hidden>No members found.</div></div>
       </section>
       <section class="conversation" aria-label="Chat with ${safe(person.name)}">
         <header class="conversation-header"><button class="icon-button message-back" data-action="back-messages" aria-label="Back to conversations">${icon('back', 18)}</button>${avatar(person)}<strong>${safe(person.name)}</strong></header>
         <div class="message-history">
-          ${history.length ? history.map((message) => `<div class="message-item ${message.from === data.memberId ? 'outgoing' : ''}"><p>${safe(message.body)}</p>${message.photoRef?photoGrid([message.photoRef.id],message.photoRef.source==="archive"):""}${eventCard(message.eventId)}<time datetime="${message.created}">${shortDate(message.created)} · ${clock(message.created)}</time></div>`).join('') : `<div class="empty">Start a conversation with ${safe(person.name)}.</div>`}
+          ${history.length ? history.map((message,i) => `${!i||calendarKey(calendarDate(message.created))!==calendarKey(calendarDate(history[i-1].created))?'<div class="chat-date">'+longDate(calendarDate(message.created))+'</div>':''}<div class="message-item ${message.from === data.memberId ? 'outgoing' : ''}"><p>${safe(message.body)}</p>${message.photoRef?photoGrid([message.photoRef.id],message.photoRef.source==="archive"):""}${eventCard(message.eventId)}<time datetime="${message.created}">${clock(message.created)}</time></div>`).join('') : `<div class="empty">Start a conversation with ${safe(person.name)}.</div>`}
         </div>
         <form class="message-form" data-form="message">${eventSelect(null,true)}<input name="body" aria-label="Message" placeholder="Write a message…" maxlength="1500" autocomplete="off"><button class="button primary send-button" aria-label="Send message">${icon('send', 21)}</button></form>
       </section>
@@ -1005,6 +1071,7 @@ function displayMonth(date) {
 }
 
 window.addEventListener('hashchange', async () => {
+  document.querySelector('.event-picker')?.close();
   if(notebookUI&&location.hash!=='#notes'){
     try{await notebookUI.save()}catch{history.replaceState(null,'','#notes');return}
     closeNotes();
@@ -1239,7 +1306,7 @@ document.addEventListener('click', async (event) => {
       activeContact = id;
       mobileConversation = true;
       render();slide(1);
-      app.querySelector('.message-form input').focus({ preventScroll: true });
+      if(!matchMedia('(max-width:700px)').matches)app.querySelector('.message-form input[name=body]').focus({preventScroll:true});
       break;
     case 'back-messages':
       mobileConversation = false;
@@ -1372,7 +1439,7 @@ document.addEventListener('submit', (event) => {
         const latest = type === 'message' ? app.querySelector('.message-item:last-child')
           : app.querySelector(`.comment-form[data-id="${id}"]`)?.previousElementSibling;
         latest?.classList.add('added');
-        app.querySelector(type === 'message' ? '.message-form input' : `.comment-form[data-id="${id}"] input`)?.focus({ preventScroll: true });
+        app.querySelector(type === 'message' ? '.message-form input[name=body]' : `.comment-form[data-id="${id}"] input`)?.focus({ preventScroll: true });
       }, form);
       break;
     case 'event': {
@@ -1413,15 +1480,6 @@ function patchChat(){
     pane.replaceChildren(...history.childNodes);
     pane.scrollTop=follow?pane.scrollHeight:top;
     if(follow)pane.lastElementChild?.classList.add('added');
-  }
-  const picker=app.querySelector('.chat-tag select');
-  if(picker&&document.activeElement!==picker){
-    const selected=picker.value;
-    const updated=fresh.content.querySelector('.chat-tag select');
-    if(updated&&(!selected||Array.from(updated.options).some(o=>o.value===selected))){
-      picker.replaceChildren(...updated.childNodes);picker.value=selected;
-      picker.dispatchEvent(new Event('change',{bubbles:true}));
-    }
   }
   const list=app.querySelector('.contacts-list');
   list.replaceChildren(...fresh.content.querySelector('.contacts-list').childNodes);
@@ -1474,6 +1532,7 @@ app.addEventListener('touchend',e=>{
   if(!s||!data||Date.now()-s.time>750||document.activeElement.matches('input,textarea'))return;
   const dx=s.x-t.clientX;
   if(Math.abs(dx)<70||Math.abs(dx)<2*Math.abs(s.y-t.clientY))return;
+  if(view==='messages'&&mobileConversation&&dx>0)return;
   if(e.target.closest('.calendar-panel'))return app.querySelector(dx>0?'[data-action="next-month"]':'[data-action="prev-month"]').click();
   if(dx<0&&mobileConversation&&view==='messages')return app.querySelector('[data-action="back-messages"]')?.click();
   if(dx<0&&activeAlbum&&view==='photos')return app.querySelector('[data-action="all-albums"]')?.click();
