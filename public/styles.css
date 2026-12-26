@@ -837,3 +837,53 @@ dialog.event-picker[open]{display:flex;flex-direction:column;gap:14px;height:min
   dialog.event-picker[open]{animation:picker-up .26s ease-out}
   @keyframes picker-up{from{transform:translateY(15%);opacity:0}}
 }
+
+/* Member profiles and attachments */
+.chapter-video{display:block;max-height:min(62dvh,510px);width:100%;background:#080706;border:1px solid var(--border);border-radius:16px;margin:10px auto;object-fit:contain}
+.message-item:has(.chapter-video){width:min(90%,440px);flex-shrink:0}
+.room-icon{background:#4a2b19;color:#ffb479;border:1px solid #ff963e44}
+.room-sender{display:block;margin:0 5px 4px;color:#ffae78;font-size:12px}
+.media-tool .media-choice,.photo-editor .avatar-choice{box-sizing:border-box;display:flex;align-items:center;justify-content:center;position:relative;gap:12px;overflow:hidden;cursor:pointer;border:1px solid #ff9a5540;background:linear-gradient(120deg,#39251b,#241b17);border-radius:14px;padding:12px 15px;color:#ffab72;font-weight:600;min-height:46px;margin:0}
+.media-tool .media-choice span{display:grid;gap:4px;text-align:left;flex:1;color:var(--text);font-size:15px}
+.media-tool .media-choice small{color:#cbbbae;font-weight:400;font-size:12px}
+.media-tool .media-choice input[type=file],.photo-editor .avatar-choice input[type=file]{position:absolute;inset:0;opacity:0;cursor:pointer;margin:0;width:100%;height:100%;padding:0;border:0}
+.media-choice:focus-within,.avatar-choice:focus-within{outline:2px solid var(--orange)}
+.media-choice:hover,.photo-editor .avatar-choice:hover{border-color:var(--orange)}
+.dm-tool{display:contents}
+.dm-tool .media-choice{width:42px;min-height:42px;padding:0;border-radius:50%}
+.dm-tool :is(.upload-progress,.attachments),.message-form .form-error{order:-2;flex:0 0 100%;min-width:0}
+.media-tool .attachments:empty,.media-tool .upload-progress:empty{display:none}
+.dm-tool .attachments{display:flex;gap:6px;overflow-x:auto;margin:0}
+.dm-tool .attachments button{width:64px;flex:none}
+.attachments button b{display:grid;place-items:center;height:100%;color:var(--orange);font-size:12px;background:#322118}
+.photo-editor{padding:14px;border:1px solid var(--border);border-radius:18px;background:#ffffff04}
+.photo-editor .photo-current .avatar,.photo-editor canvas{border-radius:50%;box-shadow:0 0 0 2px #ff873f60}
+.person-card .avatar{width:88px;height:88px;border-radius:50%;font-size:25px;box-shadow:0 0 0 4px #ff873f24}
+.person-card{overflow-wrap:anywhere}
+.interests,.profile-actions{display:flex;gap:8px;flex-wrap:wrap;justify-content:center;align-items:center}
+.interests span,.phone-link{display:inline-flex;background:#ff873f14;color:#ffb689;border-radius:20px;padding:7px 12px;font-size:13px}
+.phone-link{font-size:16px}
+.delete-link,.button.danger-delete{color:#ffaaa2}
+.button.danger-delete{background:#501f1b;border:1px solid #ff887e55}
+@media(max-width:700px){
+  .sidebar:has(nav){inset:auto 7px max(7px,env(safe-area-inset-bottom)) 7px;padding:5px 4px;border-radius:24px;background:#1a1614f5;border:1px solid #ffb28333;box-shadow:0 9px 34px #000b,inset 0 1px #ffffff0e}
+  .sidebar nav:has(a[href="#photos"]) .nav-link{position:relative;min-height:54px;min-width:0;gap:5px;padding:6px 0;justify-content:center;align-items:center;border-radius:18px;background:none;color:#c6bcb5;border:0;box-shadow:none}
+  .sidebar nav:has(a[href="#photos"]) .nav-link.active{background:#ff873f20;color:#ff9857}
+  .sidebar nav:has(a[href="#photos"]) .nav-link>span{font-weight:600;font-size:clamp(9px,2.45vw,11px)}
+  .sidebar nav:has(a[href="#photos"]) .nav-link svg{width:21px;height:21px}
+  .sidebar nav:has(a[href="#photos"]) .nav-count{right:0;top:0;background:#ed3549;color:white;box-shadow:0 0 0 2px #191411}
+  .page:not(:has(.show-thread)){padding-bottom:calc(92px + env(safe-area-inset-bottom))}
+  .message-form{gap:6px;padding-inline:9px}
+  .message-form .compact>.pick-event,.dm-tool .media-choice{width:38px;min-height:40px}
+  .message-form input[name=body]{padding-inline:10px}
+}
+@media(prefers-reduced-motion:no-preference){
+  :is(.nav-link,.media-choice,.contact,.button,.event-row,.pick-results button,.member-row,.photo-grid button){transition:transform .18s ease-out,background-color .2s,border-color .2s}
+  :is(.nav-link,.media-choice,.button,.contact,.event-row,.pick-results button,.photo-grid button):active{transform:scale(.955)}
+  .nav-link.active svg,.picked-event:not([hidden]),.attachments button,.person-card .avatar,.message-item.added{animation:chapter-pop .28s cubic-bezier(.2,.8,.3,1.18)}
+  .arrive .post,.arrive .album-grid button,.arrive .agenda-part,.event-picker .pick-results button{animation:chapter-enter .23s ease-out both}
+  .pick-results button:nth-child(3),.arrive .post:nth-child(2){animation-delay:45ms}
+  .pick-results button:nth-child(4),.arrive .post:nth-child(3){animation-delay:85ms}
+  @keyframes chapter-pop{from{transform:translateY(5px) scale(.88);opacity:.3}}
+  @keyframes chapter-enter{from{opacity:0;transform:translateY(8px)}}
+}

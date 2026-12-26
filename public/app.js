@@ -87,7 +87,12 @@ function route() {
   return ['notes','calendar', 'photos', 'messages', 'members', 'notifications'].includes(section) ? section : 'home';
 }
 
+function groupChat(){
+  const group=data?.members.find(p=>p.id===data.memberId)?.group;
+  return !preview&&['Advisors','DeMolays'].includes(group)?{id:'room-'+group,name:group+' chat',room:true,group}:null;
+}
 function member(id) {
+  if(id?.startsWith('room-')){const room=groupChat();if(room?.id===id)return room;}
   return data.members.find((person) => person.id === id) ?? chapter;
 }
 
@@ -96,11 +101,11 @@ function currentMember() {
 }
 
 function contacts() {
-  return data.members.filter((person) => person.id !== data.memberId);
+  return [...data.members.filter((person) => person.id !== data.memberId),groupChat()].filter(Boolean);
 }
 
 function threadKey(contact) {
-  return conversationKey(data.memberId, contact);
+  return contact?.startsWith('room-')?contact:conversationKey(data.memberId, contact);
 }
 
 function reminders() {
@@ -117,6 +122,7 @@ function eventById(id) {
 }
 
 function avatar(person, size = '') {
+  if(person.room)return '<span class="avatar room-icon">'+icon('users',21)+'</span>';
   if (person.photo) return `<span class="avatar photo ${size}"><img alt="" src="/api/photo/${encodeURIComponent(person.photo)}"></span>`;
   return person.id === 'chapter'
     ? `<span class="avatar chapter-avatar ${size}"><img src="${chapterMark}" alt=""></span>`
@@ -226,11 +232,11 @@ function watchActivity() {
 
 
 function nav() {
-  const items = [['home', 'Home', 'home'], ['calendar', 'Calendar', 'calendar'], ['messages', 'Messages', 'message'], ['members', 'Members', 'users'], ['notifications', 'Notifications', 'bell']];
+  const items = [['home', 'Home', 'home'], ['calendar', 'Calendar', 'calendar'], ['messages', 'Messages', 'message'], ['members', 'Members', 'users'], ['notifications', 'Alerts', 'bell']];
   const unread = reminders().filter((notice) => !notice.read).length;
   if(!preview) items.splice(2,0,['photos','Photos','photos']);
   if(isMC())items.push(['notes','Notes','notes']);
-  return items.map(([id, label, glyph]) => `<a href="#${id}" class="nav-link ${view === id ? 'active' : ''}" ${view === id ? 'aria-current="page"' : ''} title="${label}">${icon(glyph, 21)}<span>${label}</span>${bubble(id==='notifications'?unread:activity(id).length)}</a>`).join('');
+  return items.map(([id, label, glyph]) => `<a href="#${id}" class="nav-link ${view === id ? 'active' : ''}" ${view === id ? 'aria-current="page"' : ''} title="${label}">${icon(glyph, 21)}<span>${id==='messages'?'Chats':label}</span>${bubble(id==='notifications'?unread:activity(id).length)}</a>`).join('');
 }
 
 function installPlatform() {
@@ -579,7 +585,7 @@ function calendarPage() {
 function contactRow(person) {
   const last = data.conversations[threadKey(person.id)]?.at(-1);
   return `<button class="contact ${activeContact === person.id ? 'selected' : ''}" data-action="contact" data-id="${person.id}" data-name="${safe(person.name.toLowerCase())}" aria-pressed="${activeContact === person.id}">
-    ${avatar(person)}<span class="contact-info"><strong>${safe(person.name)}</strong><small>${last ? safe(last.body) : 'No messages yet'}</small></span>${last ? `<small class="contact-time">${relativeTime(last.created)}</small>` : ''}${bubble(activity('messages',person.id).length)}
+    ${avatar(person)}<span class="contact-info"><strong>${safe(person.name)}</strong><small>${last ? safe((person.room?member(last.from).name+' · ':'')+last.body) : person.room?'Everyone in '+safe(person.group):'No messages yet'}</small></span>${last ? `<small class="contact-time">${relativeTime(last.created)}</small>` : ''}${bubble(activity('messages',person.id).length)}
   </button>`;
 }
 
@@ -594,14 +600,14 @@ function messagesPage() {
     <div class="surface messages-layout ${mobileConversation ? 'show-thread' : ''}">
       <section class="contacts" aria-label="Conversations">
         <label class="contact-search">${icon('search', 17)}<input id="contact-search" type="search" placeholder="Search members" aria-label="Search members"></label>
-        <div class="contacts-list">${contacts().sort((a,b)=>{const last=p=>Date.parse(data.conversations[threadKey(p.id)]?.at(-1)?.created)||0;return last(b)-last(a)}).map(contactRow).join('')}<div id="no-results" class="empty" hidden>No members found.</div></div>
+        <div class="contacts-list">${contacts().sort((a,b)=>{if(a.room||b.room)return a.room?-1:1;const last=p=>Date.parse(data.conversations[threadKey(p.id)]?.at(-1)?.created)||0;return last(b)-last(a)}).map(contactRow).join('')}<div id="no-results" class="empty" hidden>No members found.</div></div>
       </section>
       <section class="conversation" aria-label="Chat with ${safe(person.name)}">
         <header class="conversation-header"><button class="icon-button message-back" data-action="back-messages" aria-label="Back to conversations">${icon('back', 18)}</button>${avatar(person)}<strong>${safe(person.name)}</strong></header>
         <div class="message-history">
-          ${history.length ? history.map((message,i) => `${!i||calendarKey(calendarDate(message.created))!==calendarKey(calendarDate(history[i-1].created))?'<div class="chat-date">'+longDate(calendarDate(message.created))+'</div>':''}<div class="message-item ${message.from === data.memberId ? 'outgoing' : ''}"><p>${safe(message.body)}</p>${message.photoRef?photoGrid([message.photoRef.id],message.photoRef.source==="archive"):""}${eventCard(message.eventId)}<time datetime="${message.created}">${clock(message.created)}</time></div>`).join('') : `<div class="empty">Start a conversation with ${safe(person.name)}.</div>`}
+          ${history.length ? history.map((message,i) => `${!i||calendarKey(calendarDate(message.created))!==calendarKey(calendarDate(history[i-1].created))?'<div class="chat-date">'+longDate(calendarDate(message.created))+'</div>':''}<div class="message-item ${message.from === data.memberId ? 'outgoing' : ''}">${person.room&&message.from!==data.memberId?'<strong class="room-sender">'+safe(member(message.from).name)+'</strong>':''}<p>${safe(message.body)}</p>${photoGrid(message.photos)}${message.photoRef?photoGrid([message.photoRef.id],message.photoRef.source==="archive"):""}${eventCard(message.eventId)}<time datetime="${message.created}">${clock(message.created)}</time></div>`).join('') : `<div class="empty">Start a conversation with ${safe(person.name)}.</div>`}
         </div>
-        <form class="message-form" data-form="message">${eventSelect(null,true)}<input name="body" aria-label="Message" placeholder="Write a message…" maxlength="1500" autocomplete="off"><button class="button primary send-button" aria-label="Send message">${icon('send', 21)}</button></form>
+        <form class="message-form" data-form="message">${mediaControl(true)}${eventSelect(null,true)}<input name="body" aria-label="Message" placeholder="Write a message…" maxlength="1500" autocomplete="off"><button class="button primary send-button" aria-label="Send message">${icon('send', 21)}</button></form>
       </section>
     </div>`;
 }
@@ -689,7 +695,7 @@ async function togglePush(button) {
 function openMessageLink() {
   const id=/^#messages\/([a-f0-9-]{36})$/.exec(location.hash)?.[1];
   if(!id || !data)return false;
-  const person=contacts().find(p=>data.conversations[threadKey(p.id)]?.some(m=>m.id===id && m.from===p.id));
+  const person=contacts().find(p=>data.conversations[threadKey(p.id)]?.some(m=>m.id===id && (p.room||m.from===p.id)));
   view='messages';
   mobileConversation=!!person;
   if(person)activeContact=person.id;
@@ -713,7 +719,9 @@ function membersPage() {
   return `
     <div class="page-heading"><h1>Members</h1>${canManage && !preview ? `<button class="button primary" data-action="invite-member">${icon('plus', 19)} Invite Member</button>` : ''}</div>
     <div class="member-groups">${memberGroups.map((group) => {
+      const rank=p=>offices.findIndex(([code])=>code===p.office);
       const people = data.members.filter((person) => person.group === group);
+      if(group==='DeMolays')people.sort((a,b)=>(rank(a)<0?999:rank(a))-(rank(b)<0?999:rank(b))||a.name.localeCompare(b.name));
       return `<section>
         <div class="section-heading"><h2>${group}</h2></div>
         <div class="surface member-list">${people.map((person) => `<div class="member-row">
@@ -743,6 +751,8 @@ function showDialog(title, content) {
 }
 
 function photoGrid(ids=[],album=false) {
+  const movies=album?[]:ids.filter(id=>id.startsWith('v-'));
+  if(movies.length)return movies.map(id=>'<video class="chapter-video" controls playsinline preload="metadata" src="/api/post-photo/'+safe(id)+'"></video>').join('')+photoGrid(ids.filter(id=>!movies.includes(id)));
   return ids.length ? '<div class="photo-grid'+(album?' album-grid':'')+'">'+ids.map((id,i)=>
     `<button type="button" data-action="enlarge" data-id="${safe(id)}" aria-label="Open photo ${i+1}"><img alt="" decoding="async" loading="lazy" src="/api/${album?'albums/thumb':'post-photo'}/${safe(id)}"></button>`
   ).join('')+'</div>':'';
@@ -781,28 +791,61 @@ function photosPage() {
     <div class="albums">${[...albumIndex].map(([title,ids])=>`<button data-action="album" data-id="${safe(title)}"><img loading="lazy" alt="" src="/api/albums/thumb/${ids[0]}"><span><strong>${safe(title)}</strong><small>${ids.length} ${ids.length===1?'photo':'photos'}</small></span></button>`).join('')}</div>`;
 }
 
+function mediaControl(chat=false){
+  if(preview)return '';
+  return '<div class="media-tool '+(chat?'dm-tool':'')+'"><label class="media-choice" title="Attach photos or video">'+icon('photos',21)+
+    (chat?'':'<span>Photos or video<small>6 items · 1 video up to 20 MB</small></span>'+icon('plus',18))+
+    '<input aria-label="Attach photos or video" type="file" name="postImages" accept="image/jpeg,image/png,image/heic,image/heif,image/webp,image/avif,video/mp4,video/quicktime,video/webm" multiple></label>'+
+    '<small class="upload-progress" role="status"></small><div class="attachments"></div></div>';
+}
+function isVideo(item){return item.id?.startsWith('v-')||item.jpeg?.startsWith('video:')}
 function postPreviews(form) {
   form.querySelector('.attachments').innerHTML=(form.filesToPost||[]).map((photo,i)=>
-    `<button type="button" data-action="drop-photo" data-id="${i}" aria-label="Remove photo ${i+1}"><img alt="" src="${photo.id?'/api/post-photo/'+safe(photo.id):'data:image/jpeg;base64,'+photo.jpeg}"><span>×</span></button>`).join('');
+    '<button type="button" data-action="drop-photo" data-id="'+i+'" aria-label="Remove attachment '+(i+1)+'">'+
+    (isVideo(photo)?'<b>▶ Video</b>':'<img alt="" src="'+(photo.id?'/api/post-photo/'+safe(photo.id):'data:image/jpeg;base64,'+photo.jpeg)+'">')+
+    '<span>×</span></button>').join('');
 }
-
 async function attachFiles(input) {
   const form=input.form;
   const files=Array.from(input.files);
   const status=form.querySelector('.upload-progress');
   const submit=form.querySelector('button.primary');
-  const items=form.filesToPost;
+  const items=form.filesToPost??=[];
   submit.disabled=input.disabled=true;
+  form.querySelector('.form-error')?.remove();
   try {
-    if(files.length+items.length>6)throw new Error('Choose up to six photos per post.');
+    if(files.length+items.length>6)throw new Error('Choose up to six attachments.');
     for(const [i,file] of files.entries()){
-      status.textContent='Compressing photo '+(i+1)+' of '+files.length+'…';
-      items.push({jpeg:await compressPost(file)});
+      if(file.type.startsWith('video/')||/\.(mp4|mov|webm)$/i.test(file.name)){
+        if(items.some(isVideo)||file.size>20*1024*1024)throw new Error('Choose one MP4, MOV or WebM up to 20 MB.');
+        status.textContent='Preparing video…';
+        const encoded=await new Promise((resolve,reject)=>{
+          const reader=new FileReader();
+          reader.onload=()=>resolve(reader.result.split(',')[1]);
+          reader.onerror=()=>reject(Error('Could not read video.'));
+          reader.readAsDataURL(file);
+        });
+        items.push({jpeg:'video:'+encoded});
+      }else{
+        status.textContent='Compressing photo '+(i+1)+' of '+files.length+'…';
+        items.push({jpeg:await compressPost(file)});
+      }
       postPreviews(form);
     }
   }catch(error){showError(error,form)}
   finally{status.textContent='';input.value='';submit.disabled=input.disabled=false}
 }
+function showDeleteAccount(){
+  const advisors=data.members.filter(p=>p.id!==data.memberId&&p.group==='Advisors');
+  const transfer=currentMember().access==='owner'&&!data.members.some(p=>p.id!==data.memberId&&p.access==='owner');
+  showDialog('Delete account',`<form class="editor" data-form="delete-account">
+    <p>This permanently removes your account, posts, comments, private conversations for both participants, group messages you sent, and RSVPs. Chapter events, meeting notes and existing backups remain. All devices will sign out.</p>
+    ${transfer?'<label>Transfer ownership to an advisor<select required name="successor"><option value="">Choose an advisor</option>'+advisors.map(p=>'<option value="'+safe(p.id)+'">'+safe(p.name)+'</option>').join('')+'</select></label>'+(advisors.length?'':'<p>An active advisor must be available before you can transfer ownership.</p>'):''}
+    <label>Current password<input type="password" autocomplete="current-password" required name="password"></label>
+    <label>Type DELETE to confirm<input name="confirm" pattern="DELETE" required autocomplete="off"></label>
+    <footer><button type="button" class="button secondary" data-action="close">Cancel</button><button class="button danger-delete">Delete permanently</button></footer></form>`);
+}
+
 
 async function openSubscription(create=false) {
   const {token}=await requestApi('subscription',{action:create?'create':'status'});
@@ -903,14 +946,17 @@ function showProfile() {
     <form class="editor" data-form="profile">
       ${preview ? '' : `<div class="photo-editor">
         <div class="photo-current">${avatar(profile)}</div><canvas hidden width="160" height="160" aria-label="New profile picture"></canvas>
-        <div><label class="button secondary">Choose photo<input type="file" name="picture" accept="image/jpeg,image/png,image/webp,image/heic,image/heif,image/avif"></label>
+        <div><label class="button secondary avatar-choice">${icon("photos",18)} Choose photo<input type="file" name="picture" accept="image/jpeg,image/png,image/webp,image/heic,image/heif,image/avif"></label>
         <button class="text-link" type="button" data-action="remove-photo" ${profile.photo?'':'hidden'}>Remove photo</button></div>
       </div><p class="form-note">Visible to signed-in members. Drag and zoom to frame your photo. Large photos are resized automatically.</p>`}
       <label>First and last name<input name="name" value="${safe(profile.name)}" maxlength="60" required autofocus></label>
       <label>Bio <small>· Visible to members</small><textarea name="bio" maxlength="160" placeholder="Interests, projects, or a favorite quote">${safe(profile.bio)}</textarea></label>
+      ${preview?'':`<label>Interests and projects<input name="interests" maxlength="120" placeholder="Service, photography, sports…" value="${safe(profile.interests)}"></label>
+      <label>Year joined<input name="year" inputmode="numeric" maxlength="4" pattern="[0-9]{4}" value="${safe(profile.year)}"></label>
+      <label>Phone <small>Optional · Visible to all signed-in members</small><input type="tel" name="phone" maxlength="24" autocomplete="off" placeholder="Leave blank to keep private" value="${safe(profile.phone)}"></label>`}
       ${installHelp()}<footer><button class="button primary">Save profile</button></footer>
     </form>
-    ${preview ? '' : '<div class="profile-actions"><button class="button secondary" data-action="logout">Sign Out</button></div>'}`);
+    ${preview ? '' : '<div class="profile-actions"><button class="button secondary" data-action="logout">Sign Out</button><button class="text-link delete-link" data-action="delete-account">Delete account</button></div>'}`);
 }
 
 function showInviteForm() {
@@ -955,7 +1001,7 @@ function showPostForm(post) {
       <label>Title <small>(optional)</small><input name="title" maxlength="100" value="${safe(post?.title ?? '')}" placeholder="Give your post a title"></label>
       ${eventSelect(post?.eventId)}
       <label>Post<textarea name="body" maxlength="2000" placeholder="Share an update with your chapter…" autofocus>${safe(post?.body ?? '')}</textarea></label>
-       ${preview?'':'<div class="photo-editor"><label class="button secondary">Add photos<input type="file" name="postImages" accept="image/jpeg,image/png,image/heic,image/heif,image/webp,image/avif" multiple></label><small>Up to six · Automatically compressed</small></div><span class="upload-progress" role="status"></span><div class="attachments"></div>'}
+       ${mediaControl()}
         <footer><button type="button" class="button secondary" data-action="close">Cancel</button><button class="button primary">${!canReview() ? 'Submit for approval' : post ? 'Save changes' : 'Publish post'}</button></footer>
     </form>`);
   if(!preview){
@@ -1055,10 +1101,14 @@ async function perform(work, form) {
   const submit = form?.querySelector('button:not([type=button])');
   if (submit) submit.disabled = true;
   try {
+    const status=form?.querySelector('.upload-progress');
+    if(status&&form.filesToPost?.some(f=>f.jpeg))status.textContent='Uploading…';
     await work();
   } catch (error) {
     showError(error, form);
   } finally {
+    const status=form?.querySelector('.upload-progress');
+    if(status)status.textContent='';
     if (submit) submit.disabled = false;
     busy = false;
   }
@@ -1195,6 +1245,9 @@ document.addEventListener('click', async (event) => {
           ${avatar(person)}
           <h3>${safe(person.name)}</h3>
           <small>${safe(officeName(person) || person.group)} · ${count} ${count === 1 ? 'post' : 'posts'}</small>
+          ${person.year?'<small>Member since '+safe(person.year)+'</small>':''}
+          ${person.interests?'<div class="interests">'+person.interests.split(',').map(s=>s.trim()).filter(Boolean).map(i=>'<span>'+safe(i)+'</span>').join('')+'</div>':''}
+          ${person.phone?'<a class="phone-link" href="tel:'+person.phone.replace(/[^0-9+]/g,'')+'">'+safe(person.phone)+'</a>':''}
           ${person.bio ? `<p>${safe(person.bio)}</p>` : ''}
           ${id === data.memberId ? '<button class="button primary" data-action="profile">Edit profile</button>' :
             `<button class="button primary" data-action="write" data-id="${id}">${icon('message',18)} Message</button>`}
@@ -1236,6 +1289,7 @@ document.addEventListener('click', async (event) => {
       button.hidden=true;
       break;
     }
+    case 'delete-account':showDeleteAccount();break;
     case 'profile': showProfile(); break;
     case 'invite-member': showInviteForm(); break;
     case 'logout':
@@ -1391,6 +1445,12 @@ document.addEventListener('submit', (event) => {
   if (!data) return;
 
   switch (type) {
+    case 'delete-account':
+      perform(async()=>{
+        await requestApi('delete-account',{confirm:input('confirm'),password:values.get('password'),successor:input('successor')});
+        closeNotes();data=null;dialog.close();location.replace(location.pathname);
+      },form);
+      break;
     case 'invite':
     case 'member-role': {
       const group = input('group');
@@ -1412,7 +1472,7 @@ document.addEventListener('submit', (event) => {
     case 'profile':
       if (!requireText('name')) return;
       perform(async () => {
-        await commitChange({ type, name: input('name'), bio: input('bio'), photo: form.photoData });
+        await commitChange({ type, name: input('name'), bio: input('bio'),phone:input('phone'),year:input('year'),interests:input('interests'), photo: form.photoData });
         dialog.close();
         flash('Profile saved.');
       }, form);
@@ -1433,9 +1493,10 @@ document.addEventListener('submit', (event) => {
       break;
     case 'comment':
     case 'message':
-      if (!input('eventId')&&!requireText('body')) return;
+      if(form.querySelector('.send-button')?.disabled)return;
+      if (!input('eventId')&&!form.filesToPost?.length&&!requireText('body')) return;
       perform(async () => {
-        await commitChange({ type, id: type === 'message' ? activeContact : id, body: input('body'),eventId:input('eventId') });
+        await commitChange({ type, id: type === 'message' ? activeContact : id, body: input('body'),eventId:input('eventId'),photos:form.filesToPost?.map(f=>f.jpeg) });
         const latest = type === 'message' ? app.querySelector('.message-item:last-child')
           : app.querySelector(`.comment-form[data-id="${id}"]`)?.previousElementSibling;
         latest?.classList.add('added');
@@ -1477,7 +1538,13 @@ function patchChat(){
   pane.lastElementChild?.classList.remove('added');
   const top=pane.scrollTop, follow=pane.scrollHeight-top-pane.clientHeight<24;
   if(pane.innerHTML!==history.innerHTML){
-    pane.replaceChildren(...history.childNodes);
+    const next=[...history.children];
+    for(const [index,row] of next.entries()){
+      const existing=pane.children[index];
+      if(!existing)pane.append(row);
+      else if(!existing.isEqualNode(row))existing.replaceWith(row);
+    }
+    while(pane.children.length>next.length)pane.lastElementChild.remove();
     pane.scrollTop=follow?pane.scrollHeight:top;
     if(follow)pane.lastElementChild?.classList.add('added');
   }
@@ -1517,6 +1584,7 @@ app.addEventListener('touchend',async e=>{
 },{passive:true});
 
 function slide(direction){
+  if(view!=='messages')app.querySelector('#main')?.classList.add('arrive');
   if(!matchMedia('(prefers-reduced-motion: reduce)').matches)
     app.querySelector('#main')?.animate([{transform:'translateX('+Math.sign(direction)*45+'px)',opacity:.45},{transform:'none',opacity:1}],{duration:280,easing:'ease-out'});
 }
@@ -1533,6 +1601,7 @@ app.addEventListener('touchend',e=>{
   const dx=s.x-t.clientX;
   if(Math.abs(dx)<70||Math.abs(dx)<2*Math.abs(s.y-t.clientY))return;
   if(view==='messages'&&mobileConversation&&dx>0)return;
+  if(e.target.closest('video'))return;
   if(e.target.closest('.calendar-panel'))return app.querySelector(dx>0?'[data-action="next-month"]':'[data-action="prev-month"]').click();
   if(dx<0&&mobileConversation&&view==='messages')return app.querySelector('[data-action="back-messages"]')?.click();
   if(dx<0&&activeAlbum&&view==='photos')return app.querySelector('[data-action="all-albums"]')?.click();
@@ -1556,8 +1625,8 @@ function arrivals(snapshot){
     const dm=row.section==='messages';
     const item=dm?snapshot.conversations[threadKey(row.sender)]?.find(m=>m.id===row.item):snapshot.posts.find(p=>p.id===row.item);
     if(!item)continue;
-    const name=snapshot.members.find(p=>p.id===row.sender)?.name||'Chapter';
-    queue.push({row,title:(dm?'Message from ':'New post from ')+name,body:item.title||item.body||'Photo'});
+    const name=snapshot.members.find(p=>p.id===(dm?item.from:row.sender))?.name||'Chapter';
+    queue.push({row,title:(dm?'Message from ':'New post from ')+name,body:(row.sender.startsWith('room-')?row.sender.slice(5)+' · ':'')+(item.title||item.body)||'Photo'});
   }
   showBanner();
 }
@@ -1598,9 +1667,9 @@ async function refresh() {
     const previous = data;
     const latest = await requestApi('state');
     if(previous!==data||busy)return;
-    if(latest.memberId!==data.memberId){location.reload();return}
+    if(latest.memberId!==data.memberId||latest.members.find(p=>p.id===latest.memberId)?.group!==currentMember().group){location.reload();return}
     arrivals(latest);
-    const editing=document.activeElement.matches('input, textarea, select')||[...app.querySelectorAll('form input,form textarea')].some(el=>el.value!==el.defaultValue);
+    const editing=[...app.querySelectorAll('video')].some(video=>!video.paused)||document.activeElement.matches('input, textarea, select')||[...app.querySelectorAll('form input,form textarea')].some(el=>el.value!==el.defaultValue);
     const changed=JSON.stringify(latest)!==JSON.stringify(previous);
     if(changed&&view==='messages'&&app.querySelector('.message-history')&&!document.querySelector('dialog[open]')){
       data=latest;patchChat();return true;
