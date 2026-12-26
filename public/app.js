@@ -641,7 +641,7 @@ function canPush() {
 function pushPanel(prompt=false) {
   if(preview)return '';
   const enabled=data.push?.enabled;
-  let hint='Choose which notifications to receive on this device. Sign-in expires after seven days.';
+  let hint='Alerts can arrive even when the app is closed. Sign in again after seven days to keep receiving them.';
   if(!data.push?.publicKey) hint='Device alerts require the HTTPS chapter site.';
   else if(installPlatform()==='Apple') hint='On iPhone or iPad, add this site to your Home Screen and open the app from there to enable alerts.';
   else if(window.Notification?.permission==='denied') hint='Allow notifications in your browser or device settings to receive alerts.';
@@ -649,7 +649,7 @@ function pushPanel(prompt=false) {
   return `<div class="surface push-panel">
     <strong>${icon('bell',20)} Notifications on this device</strong><p>${hint}</p>
     ${canPush()?`<label><input type="checkbox" name="events" ${!enabled||data.push.events?'checked':''}><span>Event reminders<small>24 hours, 1 hour and 15 minutes before events marked Going.</small></span></label>
-    <label><input type="checkbox" name="messages" ${!enabled||data.push.messages?'checked':''}><span>Direct messages<small>The sender’s name and a short message preview may appear on your lock screen. Tap to open the conversation.</small></span></label>`:''}
+    <label><input type="checkbox" name="messages" ${!enabled||data.push.messages?'checked':''}><span>Direct and group messages<small>The sender’s name and a short message preview may appear on your lock screen. Tap to open the conversation.</small></span></label>`:''}
     <div class="alert-buttons">
       ${canPush()?`<button type="button" class="button primary" data-action="push">${enabled?'Save preferences':'Enable notifications'}</button>`:''}
       ${enabled?'<button type="button" class="button secondary" data-action="push-off">Turn off alerts</button>':''}
@@ -682,7 +682,7 @@ async function togglePush(button) {
     if(!off) {
       const permission=Notification.permission==='granted'?'granted':await Notification.requestPermission();
       if(permission!=='granted')throw new Error('Notifications were not allowed. You can enable them later in Settings.');
-      await navigator.serviceWorker.register('/sw.js?v=launch12',{updateViaCache:'none'});
+      await navigator.serviceWorker.register('/sw.js?v=icons13',{updateViaCache:'none'});
       const manager=(await navigator.serviceWorker.ready).pushManager;
       const key=data.push.publicKey.replace(/-/g,'+').replace(/_/g,'/');
       const applicationServerKey=Uint8Array.from(atob(key.padEnd(Math.ceil(key.length/4)*4,'=')),c=>c.charCodeAt(0));
@@ -1718,7 +1718,7 @@ async function refresh() {
 }
 
 app.innerHTML = '<main class="auth-layout"><p role="status">Opening chapter hub…</p></main>';
-if(!preview && 'serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js?v=launch12',{updateViaCache:'none'}).catch(()=>{});
+if(!preview && 'serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js?v=icons13',{updateViaCache:'none'}).catch(()=>{});
 const ready = loadSession();
 intro(ready);
 ready.then(() => {

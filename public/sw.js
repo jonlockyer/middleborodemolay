@@ -2,7 +2,7 @@ self.addEventListener('push', event => {
   const payload = event.data.json();
   if (payload.type === 'dm' && /^[a-f0-9-]{36}$/.test(payload.id)) {
     event.waitUntil(self.registration.showNotification(payload.sender, {
-      body: payload.preview, tag: 'dm-'+payload.id, icon: '/assets/hub-192.png',
+      body: payload.preview, tag: 'dm-'+payload.id, icon: '/assets/mark-192.png',
       data: {message:payload.id}
     }));
     return;
@@ -13,7 +13,7 @@ self.addEventListener('push', event => {
   const duration = minutes >= 120 ? 'about ' + Math.round(minutes / 60) + ' hours' : minutes + (minutes === 1 ? ' minute' : ' minutes');
   event.waitUntil(self.registration.showNotification('Middleboro DeMolay', {
     body: 'Your chapter event starts in ' + duration + '. Tap for details.',
-    icon: '/assets/chapter-mark.webp', tag
+    icon: '/assets/mark-192.png', tag
   }));
 });
 
