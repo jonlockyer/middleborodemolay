@@ -89,7 +89,7 @@ function route() {
 
 function groupChat(){
   const group=data?.members.find(p=>p.id===data.memberId)?.group;
-  return !preview&&['Advisors','DeMolays'].includes(group)?{id:'room-'+group,name:group+' chat',room:true,group}:null;
+  return !preview&&['Advisors','DeMolays'].includes(group)?{id:'room-'+group,name:group==='DeMolays'?'DeMolay GC':'Advisors chat',photo:data.roomIcon,room:true,group}:null;
 }
 function member(id) {
   if(id?.startsWith('room-')){const room=groupChat();if(room?.id===id)return room;}
@@ -122,7 +122,7 @@ function eventById(id) {
 }
 
 function avatar(person, size = '') {
-  if(person.room)return '<span class="avatar room-icon">'+icon('users',21)+'</span>';
+  if(person.room&&!person.photo)return '<span class="avatar room-icon">'+icon('users',21)+'</span>';
   if (person.photo) return `<span class="avatar photo ${size}"><img alt="" src="/api/photo/${encodeURIComponent(person.photo)}"></span>`;
   return person.id === 'chapter'
     ? `<span class="avatar chapter-avatar ${size}"><img src="${chapterMark}" alt=""></span>`
@@ -623,6 +623,35 @@ function contactRow(person) {
   </button>`;
 }
 
+function roomMembers(room){
+  return data.members.filter(p=>p.group===room.group);
+}
+function chatHeading(person){
+  if(!person.room)return avatar(person)+'<strong>'+safe(person.name)+'</strong>';
+  const count=roomMembers(person).length;
+  return '<button type="button" data-action="room-info" class="room-heading">'+avatar(person)+
+    '<span><strong>'+safe(person.name)+'</strong><small>'+count+(count===1?' member':' members')+' · View group</small></span>'+icon('chevron',17)+'</button>';
+}
+function showRoomInfo(){
+  const room=groupChat();
+  if(!room||activeContact!==room.id)return;
+  const people=roomMembers(room);
+  const edit=isAdmin(currentMember());
+  showDialog(safe(room.name),`
+    ${edit?`<form class="editor room-edit" data-form="room-icon" data-id="${room.id}">
+      <div class="photo-editor">
+        <div class="photo-current">${avatar(room)}</div>
+        <canvas hidden width="160" height="160" aria-label="New group icon"></canvas>
+        <div><label class="button secondary avatar-choice">${icon('photos',18)} ${room.photo?'Change':'Add'} icon<input type="file" name="picture" accept="image/jpeg,image/png,image/webp,image/heic,image/heif,image/avif"></label>
+        <button class="text-link" type="button" data-action="remove-photo" ${room.photo?'':'hidden'}>Remove icon</button></div>
+      </div>
+      <button class="button primary" hidden>Save group icon</button>
+    </form>`:`<div class="room-display">${avatar(room)}</div>`}
+    <h3 class="room-count">Members · ${people.length}</h3>
+    <div class="room-list">${people.map(p=>`<button type="button" data-action="person" data-id="${safe(p.id)}">${avatar(p)}<span><strong>${safe(p.name)}${p.id===data.memberId?' · You':''}</strong><small>${safe(officeName(p)||p.group)}</small></span>${icon('chevron',16)}</button>`).join('')}</div>`);
+}
+
+
 function messagesPage() {
   if (!activeContact) {
     return `<div class="page-heading"><h1>Messages</h1></div><div class="surface empty">Conversations will appear when other members join the chapter hub.</div>`;
@@ -637,7 +666,7 @@ function messagesPage() {
         <div class="contacts-list">${contacts().sort((a,b)=>{if(a.room||b.room)return a.room?-1:1;const last=p=>Date.parse(data.conversations[threadKey(p.id)]?.at(-1)?.created)||0;return last(b)-last(a)}).map(contactRow).join('')}<div id="no-results" class="empty" hidden>No members found.</div></div>
       </section>
       <section class="conversation" aria-label="Chat with ${safe(person.name)}">
-        <header class="conversation-header"><button class="icon-button message-back" data-action="back-messages" aria-label="Back to conversations">${icon('back', 18)}</button>${avatar(person)}<strong>${safe(person.name)}</strong></header>
+        <header class="conversation-header"><button class="icon-button message-back" data-action="back-messages" aria-label="Back to conversations">${icon('back', 18)}</button>${chatHeading(person)}</header>
         <div class="message-history">
           ${history.length ? history.map((message,i) => `${!i||calendarKey(calendarDate(message.created))!==calendarKey(calendarDate(history[i-1].created))?'<div class="chat-date">'+longDate(calendarDate(message.created))+'</div>':''}<div class="message-item ${message.from === data.memberId ? 'outgoing' : ''}">${person.room&&message.from!==data.memberId?'<strong class="room-sender">'+safe(member(message.from).name)+'</strong>':''}<p>${safe(message.body)}</p>${photoGrid(message.photos)}${message.photoRef?photoGrid([message.photoRef.id],message.photoRef.source==="archive"):""}${eventCard(message.eventId)}<time datetime="${message.created}">${clock(message.created)}</time></div>`).join('') : `<div class="empty">Start a conversation with ${safe(person.name)}.</div>`}
         </div>
@@ -917,6 +946,7 @@ async function preparePhoto(input) {
     let rgb = '';
     for (let i=0;i<pixels.length;i+=4) rgb+=String.fromCharCode(pixels[i],pixels[i+1],pixels[i+2]);
     form.photoData=btoa(rgb);
+    if(form.dataset.form==='room-icon')save.hidden=false;
     canvas.hidden=false;
     form.querySelector('.photo-current').hidden=true;
     form.querySelector('[data-action="remove-photo"]').hidden=false;
@@ -1358,12 +1388,15 @@ document.addEventListener('click', async (event) => {
       perform(async()=>{await requestApi('subscription',{action:'revoke'});dialog.close();flash('Link revoked. Remove the old subscription from Google Calendar.');});
       break;
     case 'export-calendar': showCalendarExport(); break;
+    case 'room-info':showRoomInfo();break;
     case 'remove-photo': {
       const form=button.form;
       form.photoData=null;
       form.querySelector('canvas').hidden=true;
       const current=form.querySelector('.photo-current');
-      current.innerHTML=avatar({...currentMember(),photo:null});
+      const room=form.dataset.form==='room-icon';
+      current.innerHTML=avatar({...(room?groupChat():currentMember()),photo:null});
+      if(room)form.querySelector('button.primary').hidden=false;
       current.hidden=false;
       button.hidden=true;
       break;
@@ -1552,6 +1585,13 @@ document.addEventListener('submit', (event) => {
     case 'calendar-export':
       perform(()=>downloadEvents(form,values.getAll('event')),form);
       break;
+    case 'room-icon':
+      if(form.photoData===undefined||form.querySelector('button.primary').disabled)return;
+      perform(async()=>{
+        data=await requestApi('change',{type,id,photo:form.photoData});
+        dialog.close();patchChat();flash('Group icon updated.');
+      },form);
+      break;
     case 'profile':
       if (!requireText('name')) return;
       perform(async () => {
@@ -1617,6 +1657,9 @@ function patchChat(){
   }
   const fresh=document.createElement('template');
   fresh.innerHTML=messagesPage();
+  const heading=app.querySelector('.room-heading');
+  const nextHeading=fresh.content.querySelector('.room-heading');
+  if(heading&&nextHeading&&!heading.isEqualNode(nextHeading))heading.replaceWith(nextHeading);
   const history=fresh.content.querySelector('.message-history');
   pane.lastElementChild?.classList.remove('added');
   const top=pane.scrollTop, follow=pane.scrollHeight-top-pane.clientHeight<24;
@@ -1710,7 +1753,7 @@ function arrivals(snapshot){
     const item=dm?snapshot.conversations[threadKey(row.sender)]?.find(m=>m.id===row.item):snapshot.posts.find(p=>p.id===row.item);
     if(!item)continue;
     const name=snapshot.members.find(p=>p.id===(dm?item.from:row.sender))?.name||'Chapter';
-    queue.push({row,title:(dm?'Message from ':'New post from ')+name,body:(row.sender.startsWith('room-')?row.sender.slice(5)+' · ':'')+(item.title||item.body)||'Photo'});
+    queue.push({row,title:(dm?'Message from ':'New post from ')+name,body:(row.sender.startsWith('room-')?member(row.sender).name+' · ':'')+(item.title||item.body)||'Photo'});
   }
   showBanner();
 }

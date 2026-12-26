@@ -44,6 +44,18 @@ test('role rooms, DM media, approvals, byte ranges, profile and deletion',async 
     return {id,group,call,...(owner?{access:'owner'}:{})};
   }
   const a=await joinMember('First','DeMolays',true),b=await joinMember('Second','DeMolays'),c=await joinMember('Third','Advisors'),d=await joinMember('Fourth','Parents');
+  const icon={type:'room-icon',id:'room-DeMolays',photo:Buffer.alloc(160*160*3,127).toString('base64')};
+  assert.equal((await b.call('change',icon)).status,403);
+  assert.equal((await c.call('change',icon)).status,403);
+  const saved=await (await a.call('change',icon)).json();
+  assert.ok(saved.roomIcon);
+  assert.equal(snapshot(db,b).roomIcon,saved.roomIcon);
+  assert.equal(snapshot(db,c).roomIcon,null);
+  const url='photo/'+saved.roomIcon;
+  assert.equal((await b.call(url)).status,200);
+  assert.equal((await c.call(url)).status,404);
+  assert.equal((await a.call('change',{...icon,photo:null})).status,200);
+  assert.equal((await b.call(url)).status,404);
   const bytes=await clip(),video='video:'+bytes.toString('base64');
   const photo=(await sharp({create:{width:32,height:32,channels:3,background:'red'}}).jpeg().toBuffer()).toString('base64');
   await assert.rejects(prepareAttachments({photos:['video:bogus']}),{status:400});
