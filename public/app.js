@@ -259,11 +259,23 @@ function showInstallGuide() {
   try { localStorage.setItem('chapter-install-guide-v1','seen'); } catch {}
 }
 
+function linkedInvitation(){
+  return /^#join\/([A-HJ-NP-Z2-9]{12})$/i.exec(location.hash)?.[1].toUpperCase();
+}
+function checkInviteSession(){
+  const code=linkedInvitation();
+  if(!code||!data)return false;
+  history.replaceState(null,'','#home');
+  showDialog('Member invitation','<div class="editor"><p>You’re already signed in as '+safe(currentMember().name)+'. Sign out to activate a different account, or stay signed in and leave this invitation unused.</p><footer><button class="button secondary" data-action="close">Stay signed in</button><button class="button primary" data-action="logout" data-join="'+code+'">Sign out and join</button></footer></div>');
+  return true;
+}
 function showAuth(error = '') {
   document.querySelector('.event-picker')?.close();
   closeNotes();clearAlerts();document.querySelector('.gallery-viewer')?.close();
   dialog.replaceChildren();
   if (dialog.open) dialog.close();
+  const code=linkedInvitation();
+  if(code)history.replaceState(null,'','#join');
   const joining = location.hash === '#join';
   app.innerHTML = `
     <main class="auth-layout">
@@ -286,6 +298,7 @@ function showAuth(error = '') {
         ${installHelp()}
       </section>
     </main>`;
+  if(code)app.querySelector('[name="code"]').value=code;
 }
 
 let reconnectTimer,connecting=false;
@@ -320,6 +333,7 @@ async function loadSession() {
     const fromMessage=openMessageLink();
     launchedFromAlert=fromMessage;
     render();
+    if(checkInviteSession())return;
     if(!fromMessage && !document.getElementById('intro'))setTimeout(offerAlerts,0);
   } catch (error) {
     showAuth(error.status === 401 ? '' : error.message);
@@ -987,16 +1001,20 @@ function showInviteForm() {
       <p class="form-note">Without an email, the first person to redeem the code gets the selected role. Only share it with the intended member.</p>
       <label>Member role<select name="group">${optionsFor(canReview() ? memberGroups : memberGroups.filter(g => g !== 'Advisors'), 'DeMolays')}</select></label>
       <label>DeMolay office<select name="office"><option value="">No office</option>${offices.map(([id, name]) => option(id, name)).join('')}</select></label>
-      <p class="form-note">Share the invitation code privately with the intended member. It expires in seven days.</p>
+      <p class="form-note">Share the invitation link or code privately with the intended member. It expires in seven days.</p>
       <footer><button type="button" class="button secondary" data-action="close">Cancel</button><button class="button primary">Create Invitation</button></footer>
     </form>`);
 }
 
 function showInvitation(invite) {
-  showDialog('Invitation created', `
+  const link=new URL('/#join/'+encodeURIComponent(invite.code),location.origin).href;
+  showDialog('Invitation created',`
     <div class="editor">
-      <p>Send the code privately to ${invite.email ? safe(invite.email) : "the intended member"}. ${invite.email ? "They must use that email." : "They can choose a username without an email."} They can enter it from “I have an invitation” on the sign-in page.</p>
-      <label>Invitation code<input readonly autofocus value="${safe(invite.code)}"></label>
+      <p>Share privately with ${invite.email?safe(invite.email):'the intended member'}. The link fills in the code. ${invite.email?'They must use the invited email.':'They can choose a username without an email.'}</p>
+      <label>One-time invitation link<input id="invite-url" readonly value="${safe(link)}"></label>
+      <button type="button" class="button primary" data-action="copy-invite" autofocus>Copy invite link</button>
+      <label>Invitation code<input readonly value="${safe(invite.code)}"></label>
+      <p class="form-note">The link and code expire in seven days. Using either one redeems the invitation.</p>
       <footer><button class="button secondary" data-action="close">Done</button></footer>
     </div>`);
 }
@@ -1151,6 +1169,7 @@ window.addEventListener('hashchange', async () => {
     showAuth();
     return;
   }
+  if(linkedInvitation()){view='home';render();checkInviteSession();return}
   if (location.hash.startsWith('#messages/')) {
     if (dialog.open) dialog.close();
     location.reload();
@@ -1290,6 +1309,12 @@ document.addEventListener('click', async (event) => {
     case 'drop-photo': button.form.filesToPost.splice(Number(id),1); postPreviews(button.form);break;
     case 'subscribe': perform(()=>openSubscription());break;
     case 'create-feed':perform(()=>openSubscription(true));break;
+    case 'copy-invite':{
+      const field=dialog.querySelector('#invite-url');
+      try{await navigator.clipboard.writeText(field.value);button.textContent='Invite link copied'}
+      catch{field.focus();field.select();field.setSelectionRange(0,field.value.length);button.textContent='Link selected · Tap Copy'}
+      break;
+    }
     case 'copy-feed':{
       const input=dialog.querySelector('input[readonly]');
       try{await navigator.clipboard.writeText(input.value);button.textContent='Private link copied';}
@@ -1321,7 +1346,7 @@ document.addEventListener('click', async (event) => {
         if ('serviceWorker' in navigator) navigator.serviceWorker.getRegistration()
           .then(reg=>reg?.getNotifications()).then(list=>list?.forEach(n=>n.close())).catch(()=>{});
         data = null;
-        history.replaceState(null, '', location.pathname + location.search);
+        history.replaceState(null,'',location.pathname+location.search+(button.dataset.join?'#join/'+button.dataset.join:''));
         showAuth();
       });
       break;
@@ -1729,6 +1754,7 @@ ready.then(() => {
     if(!launchedFromAlert)offerAlerts();
   }
   const layer=document.getElementById('intro');
+  if(dialog.querySelector('[data-join]'))return;
   if(!layer)return afterIntro();
   const observer=new MutationObserver(()=>{
     if(!layer.isConnected){observer.disconnect();afterIntro();}
