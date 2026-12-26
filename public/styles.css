@@ -664,7 +664,7 @@ body { background: radial-gradient(#ffad8010 1px, transparent 1px) 0 0/6px 6px, 
 .lightbox{width:min(1000px,96vw);padding:12px;background:#120f0e}
 .lightbox img{width:100%;height:70dvh;object-fit:contain}
 .lightbox span{font-variant-numeric:tabular-nums;color:#ffb188}
-@media(max-width:760px){.sidebar nav:has(a[href="#photos"]){grid-template-columns:repeat(6,minmax(0,1fr))}.sidebar nav:has(a[href="#photos"]) .nav-link>span{font-size:clamp(7px,2.1vw,10px)}}
+@media(max-width:700px){.sidebar nav:has(a[href="#photos"]){grid-template-columns:repeat(6,minmax(0,1fr))}.sidebar nav:has(a[href="#photos"]) .nav-link>span{font-size:clamp(7px,2.1vw,10px)}}
 @media(prefers-reduced-motion:no-preference){
 @keyframes cropEnter{from{opacity:0;transform:translateY(24px) scale(.93)}to{opacity:1;transform:none}}
 @keyframes ringEnter{from{opacity:0;transform:scale(1.35) rotate(-25deg)}to{opacity:1;transform:none}}
@@ -697,3 +697,57 @@ dialog .push-panel{margin:0}
 @media(max-width:700px){
   .nav-link .nav-count{right:calc(50% - 23px);top:1px}
 }
+
+/* Chapter meetings */
+.notebook{max-width:780px;margin:auto}
+.notebook p,.gallery-viewer small,.gallery-viewer p{color:var(--muted);font-size:13px}
+.note-controls,.agenda-part header,.gallery-viewer header,.gallery-viewer footer,.gallery-viewer footer div,.gallery-viewer form{display:flex;align-items:center;gap:10px}
+.note-controls{margin:18px 0 26px;flex-wrap:wrap;align-items:flex-end}
+.note-controls label,.gallery-viewer label{display:grid;gap:6px;font-size:13px}
+.note-controls [role=status]{align-self:center;color:var(--orange);font-size:13px}
+.notebook :is(input,select,textarea),.gallery-viewer select{padding:10px;border-radius:10px;border:1px solid #ffffff22;background:#120f0e;color:inherit;font:inherit;min-width:0;font-size:16px}
+.agenda-part{padding:clamp(13px,3vw,22px);margin:16px 0}
+.agenda-part h3{flex:1;font-size:16px;margin:0}
+.agenda-part small,.agenda-events time,.gallery-viewer small,#inbox-banner strong{color:var(--orange)}
+.agenda-part textarea{width:100%;resize:vertical;margin-top:14px}
+.agenda-events{font-size:14px;margin-top:15px;line-height:1.6}
+.agenda-events summary{cursor:pointer}
+.agenda-events ul{list-style:none;padding:0;max-height:210px;overflow:auto}
+.agenda-events time{font-variant-numeric:tabular-nums;margin-right:8px}
+@media(max-width:700px){
+  .sidebar nav:has(a[href="#notes"]){grid-template-columns:repeat(7,minmax(0,1fr))}
+  .sidebar nav:has(a[href="#notes"]) .nav-link>span{font-size:clamp(7px,1.95vw,10px)}
+  .agenda-part header{flex-wrap:wrap}
+  .agenda-part header input{max-width:130px;padding:6px}
+}
+#inbox-banner:not(:empty){position:fixed;top:calc(env(safe-area-inset-top) + 10px);left:50%;transform:translateX(-50%);width:min(440px,94vw);display:flex;z-index:5000;border-radius:19px;background:#2b201bf7;border:1px solid #ff873f60;box-shadow:0 12px 42px #0009;overflow:hidden}
+#inbox-banner button{padding:15px;color:inherit;text-align:left;background:none;border:0}
+#inbox-banner button:first-child{flex:1;min-width:0;font-size:14px}
+#inbox-banner span{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;margin-top:5px}
+#inbox-banner button:last-child{font-size:23px}
+@media(prefers-reduced-motion:no-preference){
+  #inbox-banner button{animation:banner-pop .32s ease-out}
+  .gallery-viewer[open]{animation:photo-pop .25s ease-out}
+  .lens:not(.dragging) img{transition:transform .18s ease-out}
+}
+@keyframes banner-pop{from{opacity:0;transform:translateY(-24px)}}
+@keyframes photo-pop{from{opacity:0;transform:scale(.94)}}
+body:has(.gallery-viewer[open]){overflow:hidden}
+dialog.gallery-viewer[open]{display:flex;flex-direction:column;width:min(1100px,97vw);height:94dvh;max-height:96dvh;max-width:98vw;padding:12px;background:#120f0e;gap:10px;margin:auto}
+.gallery-viewer [hidden]{display:none!important}
+.gallery-viewer header,.gallery-viewer footer{justify-content:space-between;flex-wrap:wrap}
+.gallery-viewer header div{min-width:0;flex:1}
+.gallery-viewer strong,.gallery-viewer small{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.gallery-viewer button{border:1px solid #ffffff23;background:#322923de;padding:0 12px;border-radius:14px;color:white;min-height:43px;font-weight:600}
+.gallery-viewer button:disabled{opacity:.5}
+.gallery-viewer .send-photo,.gallery-viewer button[type=submit]{background:var(--orange);color:#20130a}
+.gallery-viewer .lens{position:relative;overflow:hidden;flex:1;min-height:100px;background:#050403;border-radius:14px;touch-action:none;user-select:none}
+.lens img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;pointer-events:none}
+.lens button{position:absolute;left:6px;top:50%;transform:translateY(-50%);font-size:25px}
+.lens button:last-child{left:auto;right:6px}
+.gallery-viewer p{margin:0;text-align:center}
+.gallery-viewer form{flex-wrap:wrap;align-items:flex-end}
+.gallery-viewer label{flex:1;min-width:120px}
+.message-item .photo-grid{width:min(55vw,280px);display:block;margin:6px 0}
+.message-item .photo-grid button{width:100%;max-height:260px}
+@media(max-width:520px){.gallery-viewer footer,.gallery-viewer footer div{gap:4px}.gallery-viewer button{padding:0 9px;font-size:13px}.gallery-viewer .lens button{font-size:22px}}

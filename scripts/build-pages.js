@@ -35,7 +35,7 @@ console.log(`Built public chapter page in ${output}`);
 // The unlisted preview reuses the UI with a separate, browser-local data module.
 const demo = join(output, 'demo');
 await mkdir(demo, { recursive: true });
-for (const file of ['intro.js', 'app.js', 'images.js', 'export.js', 'members.js', 'schedule.js', 'styles.css', 'assets/chapter-mark.webp', 'assets/chapter-lodge.webp', 'assets/fonts', 'assets/paint.svg']) {
+for (const file of ['intro.js', 'app.js', 'images.js', 'export.js', 'viewer.js', 'notebook.js', 'members.js', 'schedule.js', 'styles.css', 'assets/chapter-mark.webp', 'assets/chapter-lodge.webp', 'assets/fonts', 'assets/paint.svg']) {
   await cp(join(source, file), join(demo, file), { recursive: true });
 }
 await cp(new URL('./demo-data.js', import.meta.url), join(demo, 'data.js'));
