@@ -3,7 +3,7 @@ import {mountNotebook} from './notebook.js';
 import { cropProfile,compressPost } from './images.js';
 import { calendarFile, exportWindow } from './export.js';
 import { intro } from './intro.js';
-import { chapter, preview, requestApi } from './data.js';
+import { chapter, preview, requestApi } from './data.js?v=launch12';
 import { conversationKey, canModerate, isAdmin, memberGroups, officeName, offices } from './members.js';
 import { attireOptions, calendarDate, calendarKey, chapterInput, chapterInstant, chapterTimeZone, eventsWithMeetings, locations, scheduledEvent } from './schedule.js';
 
@@ -288,9 +288,29 @@ function showAuth(error = '') {
     </main>`;
 }
 
+let reconnectTimer,connecting=false;
+function reconnectSession(){
+  if(connecting||data||!app.querySelector('#retry-session'))return;
+  clearTimeout(reconnectTimer);
+  void loadSession();
+}
 async function loadSession() {
+  if(connecting)return;
+  connecting=true;
+  clearTimeout(reconnectTimer);
+  try{
+    data=await requestApi('state');
+  }catch(error){
+    if(error.status===401){data=null;showAuth();return}
+    if(error.status&&error.status<500&&error.status!==408){showAuth(error.message);return}
+    app.innerHTML='<main class="auth-layout"><section class="surface retry-panel"><h1>Middleboro DeMolay</h1><p role="status">Reconnecting to the chapter server…</p><p>Your session could not be checked. We’ll try again automatically.</p><button class="button primary" id="retry-session">Try now</button></section></main>';
+    app.querySelector('#retry-session').onclick=reconnectSession;
+    reconnectTimer=setTimeout(reconnectSession,4500);
+    return;
+  }finally{connecting=false}
   try {
-    data = await requestApi('state');
+
+
     query = '';
     postFilter = 'all';
     saved = new Set();
@@ -338,7 +358,7 @@ function render() {
         <div class="topbar-inner">
           <a href="#home" class="mobile-brand" aria-label="Middleboro DeMolay home"><img src="${chapterMark}" alt=""></a>
           <span class="top-title">${titles[view]}</span>
-          <div class="top-actions"><time>${longDate(calendarDate())}</time><a class="icon-button top-bell" href="#notifications" aria-label="Notifications${unread ? ', unread reminders' : ''}">${icon('bell', 19)}${bubble(unread)}</a><button class="mobile-profile" data-action="profile" aria-label="Open your profile">${avatar(profile)}</button></div>
+          <div class="top-actions"><time>${longDate(calendarDate())}</time>${isMC()?'<a class="icon-button top-notes" href="#notes" aria-label="Chapter Notes" title="Chapter Notes" '+(view==='notes'?'aria-current="page"':'')+'>'+icon('notes',20)+'</a>':''}<a class="icon-button top-bell" href="#notifications" aria-label="Notifications${unread ? ', unread reminders' : ''}">${icon('bell', 19)}${bubble(unread)}</a><button class="mobile-profile" data-action="profile" aria-label="Open your profile">${avatar(profile)}</button></div>
         </div>
       </header>
       <main class="page" id="main">${content[view]()}</main>
@@ -662,7 +682,7 @@ async function togglePush(button) {
     if(!off) {
       const permission=Notification.permission==='granted'?'granted':await Notification.requestPermission();
       if(permission!=='granted')throw new Error('Notifications were not allowed. You can enable them later in Settings.');
-      await navigator.serviceWorker.register('/sw.js?v=push5',{updateViaCache:'none'});
+      await navigator.serviceWorker.register('/sw.js?v=launch12',{updateViaCache:'none'});
       const manager=(await navigator.serviceWorker.ready).pushManager;
       const key=data.push.publicKey.replace(/-/g,'+').replace(/_/g,'/');
       const applicationServerKey=Uint8Array.from(atob(key.padEnd(Math.ceil(key.length/4)*4,'=')),c=>c.charCodeAt(0));
@@ -1127,6 +1147,7 @@ window.addEventListener('hashchange', async () => {
     closeNotes();
   }
   if (!data) {
+    if(app.querySelector('#retry-session'))return reconnectSession();
     showAuth();
     return;
   }
@@ -1605,7 +1626,8 @@ app.addEventListener('touchend',e=>{
   if(e.target.closest('.calendar-panel'))return app.querySelector(dx>0?'[data-action="next-month"]':'[data-action="prev-month"]').click();
   if(dx<0&&mobileConversation&&view==='messages')return app.querySelector('[data-action="back-messages"]')?.click();
   if(dx<0&&activeAlbum&&view==='photos')return app.querySelector('[data-action="all-albums"]')?.click();
-  const links=[...app.querySelectorAll('.nav-link')];
+  const links=[...app.querySelectorAll('.nav-link')].filter(link=>link.getClientRects().length);
+  if(!links.some(a=>a.classList.contains('active')))return;
   links[links.findIndex(a=>a.classList.contains('active'))+Math.sign(dx)]?.click();
 },{passive:true});
 
@@ -1696,7 +1718,7 @@ async function refresh() {
 }
 
 app.innerHTML = '<main class="auth-layout"><p role="status">Opening chapter hub…</p></main>';
-if(!preview && 'serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js?v=push5',{updateViaCache:'none'}).catch(()=>{});
+if(!preview && 'serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js?v=launch12',{updateViaCache:'none'}).catch(()=>{});
 const ready = loadSession();
 intro(ready);
 ready.then(() => {
@@ -1715,6 +1737,9 @@ ready.then(() => {
 });
 setInterval(refresh, 3000);
 window.addEventListener('online',refresh);
+window.addEventListener('online',reconnectSession);
+window.addEventListener('pageshow',reconnectSession);
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)reconnectSession()});
 window.addEventListener('focus',refresh);
 window.addEventListener('resize',watchActivity);
 document.addEventListener('visibilitychange',watchActivity);

@@ -887,3 +887,18 @@ dialog.event-picker[open]{display:flex;flex-direction:column;gap:14px;height:min
   @keyframes chapter-pop{from{transform:translateY(5px) scale(.88);opacity:.3}}
   @keyframes chapter-enter{from{opacity:0;transform:translateY(8px)}}
 }
+
+.top-actions .top-notes{display:none}
+.retry-panel{padding:26px;max-width:420px;line-height:1.5}
+.retry-panel h1{color:var(--orange);font-size:23px}
+@media(max-width:700px){
+  .sidebar nav .nav-link:is([href="#notifications"],[href="#notes"]){display:none!important}
+  .sidebar nav:has(a[href="#photos"]){grid-template-columns:repeat(5,minmax(0,1fr))}
+  .sidebar nav:not(:has(a[href="#photos"])){grid-template-columns:repeat(4,minmax(0,1fr))}
+  .sidebar nav:has(a[href="#photos"]) .nav-link>span{font-size:11px}
+  .top-actions .top-notes{display:inline-grid;place-items:center;width:36px;height:36px}
+  .top-notes[aria-current=page]{background:#ff873f26;color:var(--orange)}
+  .top-title{min-width:0;text-overflow:ellipsis;white-space:nowrap;overflow:hidden}
+  .top-actions,.mobile-brand{flex-shrink:0}
+  .top-actions{gap:5px}
+}
