@@ -927,3 +927,22 @@ dialog.event-picker[open]{display:flex;flex-direction:column;gap:14px;height:min
 .room-list button{width:100%;padding:12px 4px;border-bottom:1px solid var(--border)}
 .room-list button:hover,.room-heading:hover{color:var(--orange)}
 .room-list button>svg{color:var(--muted)}
+
+.gc-tools{display:flex;gap:9px;align-items:center;flex-wrap:wrap;justify-content:flex-end}
+.gc-tools .button{white-space:nowrap}
+.gc-choices{max-height:38dvh;overflow:auto;overscroll-behavior:contain}
+.editor .gc-choices label{display:flex;align-items:center;gap:12px;padding:11px 8px;border-bottom:1px solid var(--border);cursor:pointer}
+.editor .gc-choices label:has(:checked){background:#ff873f14;border-radius:12px}
+.editor .gc-choices input[type=checkbox]{width:20px;height:20px;margin:0;accent-color:var(--orange);flex:none}
+.gc-choices span{overflow-wrap:anywhere}
+.gc-choices small{display:block;color:var(--muted);margin-top:4px}
+.gc-count{color:var(--muted)}
+.leave-chat{display:block;margin:15px auto;padding:8px}
+.contact-info strong{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.contact-info strong svg{color:var(--orange)}
+#inbox-banner strong{display:block;white-space:normal;overflow-wrap:anywhere}
+@media(max-width:700px){
+ .page-heading:has(.gc-tools){flex-wrap:wrap;gap:10px}
+ .gc-tools .button{padding:10px 12px;font-size:13px}
+ .gc-tools .text-link{font-size:12px}
+}

@@ -87,12 +87,11 @@ function route() {
   return ['notes','calendar', 'photos', 'messages', 'members', 'notifications'].includes(section) ? section : 'home';
 }
 
-function groupChat(){
-  const group=data?.members.find(p=>p.id===data.memberId)?.group;
-  return !preview&&['Advisors','DeMolays'].includes(group)?{id:'room-'+group,name:group==='DeMolays'?'DeMolay GC':'Advisors chat',photo:data.roomIcon,room:true,group}:null;
+function groupChat(id=activeContact){
+  return data?.rooms?.find(r=>r.id===id);
 }
 function member(id) {
-  if(id?.startsWith('room-')){const room=groupChat();if(room?.id===id)return room;}
+  if(id?.startsWith('room-'))return groupChat(id)??chapter;
   return data.members.find((person) => person.id === id) ?? chapter;
 }
 
@@ -101,7 +100,7 @@ function currentMember() {
 }
 
 function contacts() {
-  return [...data.members.filter((person) => person.id !== data.memberId),groupChat()].filter(Boolean);
+  return [...data.members.filter((person) => person.id !== data.memberId),...(data.rooms||[])];
 }
 
 function threadKey(contact) {
@@ -619,12 +618,12 @@ function calendarPage() {
 function contactRow(person) {
   const last = data.conversations[threadKey(person.id)]?.at(-1);
   return `<button class="contact ${activeContact === person.id ? 'selected' : ''}" data-action="contact" data-id="${person.id}" data-name="${safe(person.name.toLowerCase())}" aria-pressed="${activeContact === person.id}">
-    ${avatar(person)}<span class="contact-info"><strong>${safe(person.name)}</strong><small>${last ? safe((person.room?member(last.from).name+' · ':'')+last.body) : person.room?'Everyone in '+safe(person.group):'No messages yet'}</small></span>${last ? `<small class="contact-time">${relativeTime(last.created)}</small>` : ''}${bubble(activity('messages',person.id).length)}
+    ${avatar(person)}<span class="contact-info"><strong>${person.room?icon('users',13)+' ':''}${safe(person.name)}</strong><small>${last ? safe((person.room?member(last.from).name+' · ':'')+last.body) : person.room?person.ids.length+' members':'No messages yet'}</small></span>${last ? `<small class="contact-time">${relativeTime(last.created)}</small>` : ''}${bubble(activity('messages',person.id).length)}
   </button>`;
 }
 
 function roomMembers(room){
-  return data.members.filter(p=>p.group===room.group);
+  return data.members.filter(p=>room.ids.includes(p.id));
 }
 function chatHeading(person){
   if(!person.room)return avatar(person)+'<strong>'+safe(person.name)+'</strong>';
@@ -636,7 +635,7 @@ function showRoomInfo(){
   const room=groupChat();
   if(!room||activeContact!==room.id)return;
   const people=roomMembers(room);
-  const edit=isAdmin(currentMember());
+  const edit=room.canEdit;
   showDialog(safe(room.name),`
     ${edit?`<form class="editor room-edit" data-form="room-icon" data-id="${room.id}">
       <div class="photo-editor">
@@ -647,23 +646,63 @@ function showRoomInfo(){
       </div>
       <button class="button primary" hidden>Save group icon</button>
     </form>`:`<div class="room-display">${avatar(room)}</div>`}
+    <button class="text-link delete-link leave-chat" data-action="leave-room" data-id="${room.id}">Leave group</button>
     <h3 class="room-count">Members · ${people.length}</h3>
     <div class="room-list">${people.map(p=>`<button type="button" data-action="person" data-id="${safe(p.id)}">${avatar(p)}<span><strong>${safe(p.name)}${p.id===data.memberId?' · You':''}</strong><small>${safe(officeName(p)||p.group)}</small></span>${icon('chevron',16)}</button>`).join('')}</div>`);
 }
 
 
+function chatTools(){
+  if(preview)return '';
+  const group=currentMember().group;
+  const rejoin=['Advisors','DeMolays'].includes(group)&&!data.rooms?.some(r=>r.official);
+  return '<div class="gc-tools"><button class="button primary" data-action="new-room">'+icon('plus',17)+' New group</button>'+
+    (rejoin?'<button class="text-link" data-action="rejoin-room" data-id="room-'+safe(group)+'">Rejoin '+(group==='DeMolays'?'DeMolay GC':'Advisors chat')+'</button>':'')+'</div>';
+}
+function newGroup(){
+  const choices=data.members.filter(p=>p.id!==data.memberId);
+  showDialog('New group chat',`<form class="editor" data-form="create-room">
+    <label>Group name<input name="name" required maxlength="50" placeholder="e.g. Service committee" autofocus></label>
+    <label>Choose members<input type="search" id="group-search" placeholder="Search chapter members"></label>
+    <div class="gc-choices">${choices.map(p=>`<label data-name="${safe(p.name.toLowerCase())}"><input type="checkbox" name="members" value="${safe(p.id)}">${avatar(p)}<span>${safe(p.name)}<small>${safe(officeName(p)||p.group)}</small></span></label>`).join('')}</div>
+    <small class="gc-count" role="status"></small>
+    <footer><button type="button" class="button secondary" data-action="close">Cancel</button><button class="button primary" disabled>Create group</button></footer>
+  </form>`);
+  const form=dialog.querySelector('form');
+  form.oninput=()=>{
+    const search=form.querySelector('#group-search').value.toLowerCase().trim();
+    const rows=[...form.querySelectorAll('.gc-choices label')];
+    for(const row of rows)row.hidden=!row.dataset.name.includes(search);
+    const count=form.querySelectorAll('[name=members]:checked').length;
+    form.querySelector('.gc-count').textContent=(rows.some(r=>!r.hidden)?'':'No matches · ')+count+' selected · You’re included automatically';
+    form.querySelector('.primary').disabled=!count||!form.elements.name.value.trim();
+  };
+  form.oninput();
+}
+async function switchRoom(type,id,fields={}){
+  const next=await requestApi('change',{type,id,...fields});
+  if(type==='leave-room')clearAlerts();
+  data=next;
+  mobileConversation=type!=='leave-room';
+  activeContact=mobileConversation?(next.createdRoom||id):contacts()[0]?.id;
+  if(dialog.open)dialog.close();
+  render();slide(mobileConversation?1:-1);
+  if(!mobileConversation)flash('You left the group.');
+}
+
+
 function messagesPage() {
   if (!activeContact) {
-    return `<div class="page-heading"><h1>Messages</h1></div><div class="surface empty">Conversations will appear when other members join the chapter hub.</div>`;
+    return `<div class="page-heading"><h1>Messages</h1>${chatTools()}</div><div class="surface empty">Conversations will appear when other members join the chapter hub.</div>`;
   }
   const person = member(activeContact);
   const history = data.conversations[threadKey(activeContact)] ?? [];
   return `
-    <div class="page-heading"><div><h1>Messages</h1><p>${preview ? 'Practice conversations with fictional members. Nothing is sent.' : 'Direct messages with chapter members.'}</p></div></div>
+    <div class="page-heading"><div><h1>Messages</h1><p>${preview ? 'Practice conversations with fictional members. Nothing is sent.' : 'Private conversations and group chats.'}</p></div>${chatTools()}</div>
     <div class="surface messages-layout ${mobileConversation ? 'show-thread' : ''}">
       <section class="contacts" aria-label="Conversations">
-        <label class="contact-search">${icon('search', 17)}<input id="contact-search" type="search" placeholder="Search members" aria-label="Search members"></label>
-        <div class="contacts-list">${contacts().sort((a,b)=>{if(a.room||b.room)return a.room?-1:1;const last=p=>Date.parse(data.conversations[threadKey(p.id)]?.at(-1)?.created)||0;return last(b)-last(a)}).map(contactRow).join('')}<div id="no-results" class="empty" hidden>No members found.</div></div>
+        <label class="contact-search">${icon('search', 17)}<input id="contact-search" type="search" placeholder="Search chats" aria-label="Search members"></label>
+        <div class="contacts-list">${contacts().sort((a,b)=>{if(!!a.official!==!!b.official)return a.official?-1:1;const last=p=>Date.parse(data.conversations[threadKey(p.id)]?.at(-1)?.created)||0;return last(b)-last(a)}).map(contactRow).join('')}<div id="no-results" class="empty" hidden>No members found.</div></div>
       </section>
       <section class="conversation" aria-label="Chat with ${safe(person.name)}">
         <header class="conversation-header"><button class="icon-button message-back" data-action="back-messages" aria-label="Back to conversations">${icon('back', 18)}</button>${chatHeading(person)}</header>
@@ -1388,6 +1427,15 @@ document.addEventListener('click', async (event) => {
       perform(async()=>{await requestApi('subscription',{action:'revoke'});dialog.close();flash('Link revoked. Remove the old subscription from Google Calendar.');});
       break;
     case 'export-calendar': showCalendarExport(); break;
+    case 'new-room':newGroup();break;
+    case 'leave-room':{
+      const room=groupChat(id);
+      if(!room)return;
+      const note=room.official?'You can rejoin from Chats.':'You cannot rejoin this custom group. Your earlier messages will stay visible to remaining members.';
+      if(confirm('Leave '+room.name+'? You will lose access to the conversation and stop receiving new alerts. '+note))perform(()=>switchRoom('leave-room',id));
+      break;
+    }
+    case 'rejoin-room':perform(()=>switchRoom('rejoin-room',id));break;
     case 'room-info':showRoomInfo();break;
     case 'remove-photo': {
       const form=button.form;
@@ -1585,6 +1633,9 @@ document.addEventListener('submit', (event) => {
     case 'calendar-export':
       perform(()=>downloadEvents(form,values.getAll('event')),form);
       break;
+    case 'create-room':
+      perform(()=>switchRoom('create-room',null,{name:input('name'),members:values.getAll('members')}),form);
+      break;
     case 'room-icon':
       if(form.photoData===undefined||form.querySelector('button.primary').disabled)return;
       perform(async()=>{
@@ -1653,10 +1704,13 @@ document.addEventListener('submit', (event) => {
 function patchChat(){
   const pane=app.querySelector('.message-history');
   if(!pane||!contacts().some(p=>p.id===activeContact)){
-    activeContact=contacts()[0]?.id;render();return;
+    activeContact=contacts()[0]?.id;mobileConversation=false;render();return;
   }
   const fresh=document.createElement('template');
   fresh.innerHTML=messagesPage();
+  const tools=app.querySelector('.gc-tools');
+  const nextTools=fresh.content.querySelector('.gc-tools');
+  if(tools&&nextTools&&!tools.isEqualNode(nextTools))tools.replaceWith(nextTools);
   const heading=app.querySelector('.room-heading');
   const nextHeading=fresh.content.querySelector('.room-heading');
   if(heading&&nextHeading&&!heading.isEqualNode(nextHeading))heading.replaceWith(nextHeading);
@@ -1753,7 +1807,8 @@ function arrivals(snapshot){
     const item=dm?snapshot.conversations[threadKey(row.sender)]?.find(m=>m.id===row.item):snapshot.posts.find(p=>p.id===row.item);
     if(!item)continue;
     const name=snapshot.members.find(p=>p.id===(dm?item.from:row.sender))?.name||'Chapter';
-    queue.push({row,title:(dm?'Message from ':'New post from ')+name,body:(row.sender.startsWith('room-')?member(row.sender).name+' · ':'')+(item.title||item.body)||'Photo'});
+    const room=snapshot.rooms?.find(r=>r.id===row.sender);
+    queue.push({row,title:room?'Group · '+room.name+' — '+name:(dm?'Message from ':'New post from ')+name,body:item.title||item.body||'Photo'});
   }
   showBanner();
 }
@@ -1773,6 +1828,7 @@ function showBanner(){
       await notebookUI?.save();
       const fresh=await requestApi('state');
       if(!data||fresh.memberId!==account)return;
+      if(row.sender.startsWith('room-')&&!fresh.rooms?.some(r=>r.id===row.sender))return;
       if(view==='messages'&&row.section==='messages'&&row.sender===activeContact&&app.querySelector('.message-history')?.getClientRects().length){
         data=fresh;patchChat();const pane=app.querySelector('.message-history');pane.scrollTop=pane.scrollHeight;watchActivity();return;
       }

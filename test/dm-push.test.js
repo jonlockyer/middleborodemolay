@@ -44,6 +44,11 @@ test('private message preview goes only to opted-in current recipient sessions a
   handlers.push({data:{json:()=>body},waitUntil(){}});
   assert.equal(title,author.name);
   assert.equal(notification.body,body.preview);
+  await deliverMessage(db,'reader',{...message,roomName:'Planning'},(sub,payload)=>{
+    handlers.push({data:{json:()=>JSON.parse(payload)},waitUntil(){}});
+    assert.equal(title,'Group · Planning — '+author.name);
+    assert.equal(notification.body,body.preview);
+  });
   handlers.notificationclick({notification:{...notification,close(){}},waitUntil(){}});
   assert.equal(url,'/#messages/'+message.id);
   const source=readFileSync('public/app.js','utf8');
