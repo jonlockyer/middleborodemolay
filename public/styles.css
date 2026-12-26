@@ -680,3 +680,20 @@ body { background: radial-gradient(#ffad8010 1px, transparent 1px) 0 0/6px 6px, 
 .alert-buttons{display:flex;align-items:center;flex-wrap:wrap;gap:14px}
 .push-panel [role=status]:empty{display:none}
 dialog .push-panel{margin:0}
+
+.nav-count,.nav-link.active .nav-count,.contact .nav-count {
+  display:inline-flex;align-items:center;justify-content:center;min-width:20px;height:20px;
+  padding:0 5px;border-radius:999px;background:#cf1838;color:#fff;flex:none;
+  font:700 12px/1 system-ui;font-variant-numeric:tabular-nums;letter-spacing:0;
+  box-shadow:0 0 0 2px #231a17;vertical-align:middle;
+}
+.top-bell .nav-count{position:absolute;top:-3px;right:-5px}
+.recent-events{margin-bottom:18px;padding:16px}
+.recent-events .section-heading{flex-wrap:wrap;gap:10px}
+.contact .nav-count,.recent-events .nav-count{position:static;margin:0 0 0 3px}
+@media(max-width:900px){
+  .nav-link .nav-count{position:absolute;right:1px;top:1px;min-width:17px;height:17px;padding:0 4px;font-size:10px}
+}
+@media(max-width:700px){
+  .nav-link .nav-count{right:calc(50% - 23px);top:1px}
+}

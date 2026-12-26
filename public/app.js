@@ -150,11 +150,72 @@ function byStart(first, second) {
   return new Date(first.start) - new Date(second.start);
 }
 
+function activity(section, sender) {
+  return (data?.unread??[]).filter(row=>row.section===section && (!sender || row.sender===sender));
+}
+
+function bubble(n) {
+  return n ? '<small class="nav-count" aria-label="'+n+' unread">'+(n>99?'99+':n)+'</small>' : '';
+}
+
+function newEvents() {
+  const ids=new Set(activity('calendar').map(row=>row.item));
+  const events=data.events.filter(event=>ids.has(event.id)).sort(byStart);
+  if(!events.length)return '';
+  return '<section class="surface recent-events"><div class="section-heading"><h2>New events '+bubble(events.length)+'</h2><button class="text-link" data-action="seen-events">Mark all as seen</button></div>'+events.map(eventRow).join('')+'</section>';
+}
+
+const pendingReads=new Set();
+async function acknowledge(items) {
+  if(!data || preview || !items.length)return;
+  const owner=data.memberId;
+  const ids=items.filter(id=>!pendingReads.has(id));
+  if(!ids.length)return;
+  ids.forEach(id=>pendingReads.add(id));
+  try {
+    for(let i=0;i<ids.length;i+=250)await requestApi('seen',{ids:ids.slice(i,i+250)});
+    if(data?.memberId!==owner)return;
+    const done=new Set(ids);
+    data.unread=(data.unread??[]).filter(row=>!done.has(row.item));
+    const navigation=app.querySelector('.sidebar nav');
+    if(navigation)navigation.innerHTML=nav();
+    for(const button of app.querySelectorAll('.contact[data-id]')){
+      const count=activity('messages',button.dataset.id).length;
+      button.querySelector('.nav-count')?.remove();
+      if(count)button.insertAdjacentHTML('beforeend',bubble(count));
+    }
+    const list=app.querySelector('.recent-events');
+    if(list)list.outerHTML=newEvents();
+  }catch{
+    // Keep counters intact and retry when the view refreshes.
+  }finally{ids.forEach(id=>pendingReads.delete(id));}
+}
+
+let seenObserver;
+function watchActivity() {
+  seenObserver?.disconnect();
+  if(!data || preview || document.hidden || dialog.open || !data.unread?.length)return;
+  if(view==='messages' && activeContact){
+    const pane=app.querySelector('.message-history');
+    if(pane && pane.getClientRects().length && pane.scrollHeight-pane.clientHeight-pane.scrollTop<4)
+      void acknowledge(activity('messages',activeContact).map(row=>row.item));
+  }
+  if(view==='home' && 'IntersectionObserver' in window){
+    const posts=new Set(activity('home').map(row=>row.item));
+    seenObserver=new IntersectionObserver(entries=>{
+      if(document.hidden || dialog.open || view!=='home')return;
+      void acknowledge(entries.filter(e=>e.isIntersecting && e.target.isConnected).map(e=>e.target.dataset.post));
+    });
+    for(const el of app.querySelectorAll('[data-post]'))if(posts.has(el.dataset.post))seenObserver.observe(el);
+  }
+}
+
+
 function nav() {
   const items = [['home', 'Home', 'home'], ['calendar', 'Calendar', 'calendar'], ['messages', 'Messages', 'message'], ['members', 'Members', 'users'], ['notifications', 'Notifications', 'bell']];
   const unread = reminders().filter((notice) => !notice.read).length;
   if(!preview) items.splice(2,0,['photos','Photos','photos']);
-  return items.map(([id, label, glyph]) => `<a href="#${id}" class="nav-link ${view === id ? 'active' : ''}" ${view === id ? 'aria-current="page"' : ''} title="${label}">${icon(glyph, 21)}<span>${label}</span>${id === 'notifications' && unread ? `<small class="nav-count">${unread}</small>` : ''}</a>`).join('');
+  return items.map(([id, label, glyph]) => `<a href="#${id}" class="nav-link ${view === id ? 'active' : ''}" ${view === id ? 'aria-current="page"' : ''} title="${label}">${icon(glyph, 21)}<span>${label}</span>${bubble(id==='notifications'?unread:activity(id).length)}</a>`).join('');
 }
 
 function installPlatform() {
@@ -225,7 +286,7 @@ async function loadSession() {
 function render() {
   const titles = { home: 'Middleboro DeMolay', calendar: 'Calendar', photos:'Photos', messages: 'Messages', members: 'Members', notifications: 'Notifications' };
   const content = { home: homePage, calendar: calendarPage, photos:photosPage, messages: messagesPage, members: membersPage, notifications: notificationsPage };
-  const unread = reminders().some((notice) => !notice.read);
+  const unread = reminders().filter(notice=>!notice.read).length;
   const profile = currentMember();
   app.innerHTML = `
     <aside class="sidebar">
@@ -244,7 +305,7 @@ function render() {
         <div class="topbar-inner">
           <a href="#home" class="mobile-brand" aria-label="Middleboro DeMolay home"><img src="${chapterMark}" alt=""></a>
           <span class="top-title">${titles[view]}</span>
-          <div class="top-actions"><time>${longDate(calendarDate())}</time><a class="icon-button top-bell" href="#notifications" aria-label="Notifications${unread ? ', unread reminders' : ''}">${icon('bell', 19)}${unread ? '<i></i>' : ''}</a><button class="mobile-profile" data-action="profile" aria-label="Open your profile">${avatar(profile)}</button></div>
+          <div class="top-actions"><time>${longDate(calendarDate())}</time><a class="icon-button top-bell" href="#notifications" aria-label="Notifications${unread ? ', unread reminders' : ''}">${icon('bell', 19)}${bubble(unread)}</a><button class="mobile-profile" data-action="profile" aria-label="Open your profile">${avatar(profile)}</button></div>
         </div>
       </header>
       <main class="page" id="main">${content[view]()}</main>
@@ -253,6 +314,7 @@ function render() {
     const history = app.querySelector('.message-history');
     if (history) history.scrollTop = history.scrollHeight;
   }
+  watchActivity();
 }
 
 function canReview() {
@@ -317,7 +379,7 @@ function postCard(post) {
   const likeCount = post.likes + post.likedBy.length;
   return `
     <article class="surface post">
-      <header class="post-header">
+      <header class="post-header" data-post="${post.id}">
         ${avatar(author)}
         <div class="byline"><button class="author" data-action="person" data-id="${author.id}">${safe(author.name)}</button><time datetime="${post.created}">${relativeTime(post.created)}${post.edited ? ' · Edited' : ''}</time></div>
         <div class="post-tools">
@@ -373,6 +435,7 @@ function calendarPage() {
   return `
     <div class="page-heading"><div><h1>Calendar</h1><p>Chapter meetings, activities, and service events · Eastern Time</p></div><button class="button primary" data-action="new-event">${icon('plus', 19)} ${canReview() ? 'New Event' : 'Pitch Event'}</button></div>
     ${preview ? '' : '<div class="calendar-export"><button class="button primary" data-action="subscribe">Connect Google Calendar</button><small>Auto-updates · Next four months</small><button class="text-link" data-action="export-calendar">Download once</button></div>'}
+    ${newEvents()}
     <div class="calendar-layout">
       <section class="surface calendar-panel" aria-label="Monthly calendar">
         <div class="calendar-toolbar"><h2>${monthName(month)}</h2><div><button class="icon-button" data-action="prev-month" aria-label="Previous month">${icon('back', 18)}</button><button class="button secondary small-button" data-action="today">Today</button><button class="icon-button" data-action="next-month" aria-label="Next month">${icon('chevron', 18)}</button></div></div>
@@ -388,7 +451,7 @@ function calendarPage() {
 function contactRow(person) {
   const last = data.conversations[threadKey(person.id)]?.at(-1);
   return `<button class="contact ${activeContact === person.id ? 'selected' : ''}" data-action="contact" data-id="${person.id}" data-name="${safe(person.name.toLowerCase())}" aria-pressed="${activeContact === person.id}">
-    ${avatar(person)}<span class="contact-info"><strong>${safe(person.name)}</strong><small>${last ? safe(last.body) : 'No messages yet'}</small></span>${last ? `<small class="contact-time">${relativeTime(last.created)}</small>` : ''}
+    ${avatar(person)}<span class="contact-info"><strong>${safe(person.name)}</strong><small>${last ? safe(last.body) : 'No messages yet'}</small></span>${last ? `<small class="contact-time">${relativeTime(last.created)}</small>` : ''}${bubble(activity('messages',person.id).length)}
   </button>`;
 }
 
@@ -816,6 +879,7 @@ function showEventForm(event) {
 
 function showEvent(event) {
   if (!event) return;
+  if(activity('calendar').some(row=>row.item===event.id))void acknowledge([event.id]);
   const past = new Date(event.end) <= new Date();
   const started = new Date(event.start) <= new Date();
   const declined = event.declined ?? [];
@@ -918,6 +982,7 @@ window.addEventListener('hashchange', () => {
 
 dialog.addEventListener('close', () => {
   if (dialog.open) return;
+  watchActivity();
   const trigger = dialog.returnFocus;
   if (trigger?.isConnected) trigger.focus();
   else if (trigger?.dataset.action) {
@@ -1133,6 +1198,7 @@ document.addEventListener('click', async (event) => {
       perform(() => commitChange({ type: 'notice', id }));
       break;
     }
+    case 'seen-events': void acknowledge(activity('calendar').map(row=>row.item));break;
     case 'read-all':
       perform(() => commitChange({ type: 'read-all' }));
       break;
@@ -1161,6 +1227,7 @@ document.addEventListener('input', (event) => {
   if (event.target.id === 'find') {
     query = event.target.value;
     app.querySelector('.post-list').innerHTML = feed();
+    watchActivity();
     return;
   }
   if (event.target.id !== 'contact-search') return;
@@ -1316,5 +1383,7 @@ ready.then(() => {
   });
   observer.observe(layer.parentNode,{childList:true});
 });
-setInterval(refresh, 15_000);
+setInterval(refresh, 8000);
+window.addEventListener('resize',watchActivity);
+document.addEventListener('visibilitychange',watchActivity);
 document.addEventListener('visibilitychange', refresh);
