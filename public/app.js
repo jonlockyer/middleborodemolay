@@ -998,25 +998,58 @@ function showInviteForm() {
   showDialog('Invite Member', `
     <form class="editor" data-form="invite">
       <label>Email (optional)<input type="email" name="email" maxlength="254" placeholder="Leave blank for a code-only invite"></label>
-      <p class="form-note">Without an email, the first person to redeem the code gets the selected role. Only share it with the intended member.</p>
+
       <label>Member role<select name="group">${optionsFor(canReview() ? memberGroups : memberGroups.filter(g => g !== 'Advisors'), 'DeMolays')}</select></label>
       <label>DeMolay office<select name="office"><option value="">No office</option>${offices.map(([id, name]) => option(id, name)).join('')}</select></label>
-      <p class="form-note">Share the invitation link or code privately with the intended member. It expires in seven days.</p>
+      <label>Number of people<input type="number" name="maxUses" min="1" max="50" step="1" value="1" required inputmode="numeric"></label>
+      <p class="form-note" id="invite-hint"></p>
+      <button type="button" class="text-link" data-action="manage-invites">Manage active group invites</button>
       <footer><button type="button" class="button secondary" data-action="close">Cancel</button><button class="button primary">Create Invitation</button></footer>
     </form>`);
+  const form=dialog.querySelector('form');
+  const {email,group,office,maxUses}=form.elements;
+  function update(){
+    const single=email.value.trim()||group.value==='Advisors'||(group.value==='DeMolays'&&office.value);
+    maxUses.disabled=!!single;
+    if(single)maxUses.value=1;
+    form.querySelector('#invite-hint').textContent=single?
+      'Email, advisor and officer invitations are single-use.':
+      'Choose 1 for a private invite or up to 50 for a group. Anyone with the QR, link or code can join until the limit is reached or seven days pass.';
+  }
+  form.addEventListener('input',update);
+  form.addEventListener('change',update);
+  update();
+}
+async function manageInvites(body){
+  const invites=await requestApi('group-invites',body);
+  showDialog('Group invitations','<div class="editor">'+(invites.length?invites.map(item=>
+    '<div class="group-invite"><div><strong>'+safe(item.audience)+' · '+item.used+' of '+item.capacity+' joined</strong><small>Expires '+safe(longDate(new Date(item.expires)))+' · '+clock(new Date(item.expires))+'</small></div><button class="button secondary" data-action="revoke-invite" data-id="'+safe(item.id)+'">Revoke</button></div>'
+  ).join(''):'<p>No active group invitations.</p>')+'<button class="button secondary" data-action="invite-member">Back to invite</button></div>');
 }
 
 function showInvitation(invite) {
   const link=new URL('/#join/'+encodeURIComponent(invite.code),location.origin).href;
+  const limit=invite.maxUses||1;
   showDialog('Invitation created',`
     <div class="editor">
-      <p>Share privately with ${invite.email?safe(invite.email):'the intended member'}. The link fills in the code. ${invite.email?'They must use the invited email.':'They can choose a username without an email.'}</p>
-      <label>One-time invitation link<input id="invite-url" readonly value="${safe(link)}"></label>
+      <div class="invite-qr" role="status">Preparing QR code…</div>
+      <p>${limit>1?'Up to '+limit+' people can join as '+safe(invite.group)+'. Share only with the intended group.':'Share privately with '+(invite.email?safe(invite.email):'the intended member')+'. '+(invite.email?'They must use the invited email.':'They can choose a username.')}</p>
+      <label>Invitation link<input id="invite-url" readonly value="${safe(link)}"></label>
       <button type="button" class="button primary" data-action="copy-invite" autofocus>Copy invite link</button>
       <label>Invitation code<input readonly value="${safe(invite.code)}"></label>
-      <p class="form-note">The link and code expire in seven days. Using either one redeems the invitation.</p>
+      <p class="form-note">QR, link and code share ${limit===1?'one activation':limit+' activations'}. Expires in seven days. Scanning alone uses nothing.</p>
       <footer><button class="button secondary" data-action="close">Done</button></footer>
     </div>`);
+  const box=dialog.querySelector('.invite-qr');
+  import('./qr.js').then(({qrcode})=>{
+    const qr=qrcode(0,'M');qr.addData(link);qr.make();
+    const img=new Image();img.alt='Scan to join Middleboro DeMolay';
+    img.src=qr.createDataURL(10,40);
+    const download=document.createElement('a');
+    download.href=img.src;download.download='Middleboro-invite.gif';
+    download.className='text-link';download.textContent='Save QR code';
+    box.replaceChildren(img,download);
+  }).catch(()=>box.textContent='QR unavailable. Use the invite link below.');
 }
 
 function showRoleForm(person) {
@@ -1337,6 +1370,10 @@ document.addEventListener('click', async (event) => {
     }
     case 'delete-account':showDeleteAccount();break;
     case 'profile': showProfile(); break;
+    case 'manage-invites':perform(()=>manageInvites({action:'list'}));break;
+    case 'revoke-invite':
+      if(confirm('Stop all further sign-ups with this invitation? Existing accounts will stay active.'))perform(()=>manageInvites({action:'revoke',id}));
+      break;
     case 'invite-member': showInviteForm(); break;
     case 'logout':
       perform(async () => {
@@ -1503,7 +1540,7 @@ document.addEventListener('submit', (event) => {
       const office = group === 'DeMolays' ? input('office') : '';
       perform(async () => {
         if (type === 'invite') {
-          showInvitation(await requestApi('invite', { email: input('email'), group, office }));
+          showInvitation(await requestApi('invite', { email: input('email'), group, office, maxUses:Number(input('maxUses')||1) }));
         } else {
           await commitChange({ type, id, group, office, moderator: values.has('moderator') ? input('moderator') === 'yes' : undefined });
           dialog.close();
