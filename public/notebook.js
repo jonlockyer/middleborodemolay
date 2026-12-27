@@ -33,6 +33,94 @@ export function mountNotebook(root,events,request,safe,onDenied) {
   const pane=root.querySelector('.minutes-body'),status=root.querySelector('[role=status]');
   const picker=root.querySelector('input[type=date]'),saved=root.querySelector('select');
   const saveButton=root.querySelector('[data-save]');
+  const index=root.querySelector('.section-links'),jump=root.querySelector('.agenda-jump select');
+  const toggle=root.querySelector('.reading-toggle'),heading=root.querySelector('.meeting-name');
+  const dateLabel=date=>new Date(date+'T12:00:00').toLocaleDateString('en-US',{month:'short',day:'numeric',year:'numeric'});
+  const prompts=[
+    'Minutes to approve, corrections and correspondence…',
+    'Balances, receipts and expenses to report…',
+    'Bills to present and payments to approve…',
+    'Members to check in on and support to arrange…',
+    'Milestones, congratulations and good news…',
+    'Event recaps, open motions and follow-ups…',
+    'Proposals, upcoming plans and who will take the lead…',
+    'State announcements, deadlines and opportunities…',
+    'Final announcements, acknowledgments and closing remarks…'
+  ];
+  const parts=()=>Array.from(pane.querySelectorAll('.agenda-part'));
+  const buttons=sections.map((label,i)=>{
+    const button=document.createElement('button');
+    button.innerHTML='<span>0'+(i+1)+'</span>'+label+'<i></i>';
+    button.onclick=()=>go(i);
+    index.append(button);
+    jump.add(new Option('0'+(i+1)+'  '+label,i));
+    return button;
+  });
+  let current=-1,frame;
+  function highlight(i){
+    if(current===i)return;
+    current=i;
+    buttons.forEach((button,j)=>button.setAttribute('aria-current',i===j?'step':'false'));
+    jump.value=String(i);
+  }
+  function track(){
+    if(frame||closed)return;
+    frame=requestAnimationFrame(()=>{
+      frame=null;
+      const cards=parts();
+      if(!cards.length)return;
+      const last=scrollY+innerHeight>=document.documentElement.scrollHeight-3;
+      const at=cards.filter(el=>el.getBoundingClientRect().top<Math.max(innerHeight*.24,100)).length;
+      highlight(last?cards.length-1:Math.max(0,at-1));
+    });
+  }
+  function go(i){
+    const target=parts()[i];
+    if(!target)return;
+    highlight(i);
+    target.scrollIntoView({block:'start',behavior:matchMedia('(prefers-reduced-motion:reduce)').matches?'instant':'smooth'});
+  }
+  function summarize(){
+    let count=0;
+    parts().forEach((part,i)=>{
+      const filled=!!part.querySelector('textarea').value.trim();
+      buttons[i].classList.toggle('has-notes',filled);
+      buttons[i].setAttribute('aria-label',sections[i]+(filled?', has notes':''));
+      jump.options[i].text='0'+(i+1)+'  '+sections[i]+(filled?'  ✓':'');
+      if(filled)count++;
+    });
+    root.querySelector('.note-total').textContent=count+' of 9 with notes';
+    root.querySelector('.notes-track i').style.width=(count/9*100)+'%';
+  }
+  function fit(field){
+    field.style.height='auto';
+    field.style.height=(field.scrollHeight+3)+'px';
+  }
+  function resize(){
+    if(!root.classList.contains('reading'))pane.querySelectorAll('textarea').forEach(fit);
+    track();
+  }
+  function mode(reading){
+    root.classList.toggle('reading',reading);
+    toggle.setAttribute('aria-pressed',String(reading));
+    toggle.querySelector('span').textContent=reading?'Edit notes':'Read mode';
+    for(const part of parts()){
+      const field=part.querySelector('textarea'),text=part.querySelector('.agenda-text');
+      text.textContent=field.value.trim()||'No notes';
+      text.classList.toggle('blank',!field.value.trim());
+    }
+    resize();
+  }
+  jump.onchange=()=>go(Number(jump.value));
+  toggle.onclick=()=>{
+    const previous=current;
+    const scrolled=pane.getBoundingClientRect().top<0;
+    mode(!root.classList.contains('reading'));
+    if(scrolled)go(previous);
+  };
+  window.addEventListener('scroll',track,{passive:true});
+  window.addEventListener('resize',resize);
+
   const rows=()=>Array.from(pane.querySelectorAll('.agenda-part'),part=>({
     notes:part.querySelector('textarea').value
   }));
@@ -49,19 +137,20 @@ export function mountNotebook(root,events,request,safe,onDenied) {
     dirty=false;status.textContent='Saving…';
     writing=request('notes',{action:'save',date,revision,agenda}).then(result=>{
       revision=result.revision;
-      if(!Array.from(saved.options).some(o=>o.value===date))saved.add(new Option(date,date),1);
+      if(!Array.from(saved.options).some(o=>o.value===date))saved.add(new Option(dateLabel(date),date),1);
       status.textContent=dirty?'Unsaved changes':'Saved';
     }).catch(err=>{dirty=true;failure(err);throw err}).finally(()=>writing=null);
     await writing;
     if(dirty)await save();
   }
   function eventList(list,heading) {
-    return '<details class="agenda-events" open><summary>'+heading+' · '+list.length+'</summary>'+
+    return '<details class="agenda-events"><summary>'+heading+' <b>'+list.length+'</b></summary>'+
       (list.length?'<ul>'+list.map(event=>{
         const info=[event.category,event.location,event.attire&&'Attire · '+event.attire].filter(Boolean);
-        return '<li><time>'+chapterInput(event.start).slice(0,10)+'</time><strong>'+safe(event.title)+'</strong>'+
+        const day=new Date(chapterInput(event.start).slice(0,10)+'T12:00:00');
+        return '<li><time>'+day.toLocaleDateString('en-US',{month:'short'})+'<b>'+day.getDate()+'</b></time><div><strong>'+safe(event.title)+'</strong>'+
           '<p>'+info.map(safe).join(' · ')+'</p>'+(event.details?'<p>'+safe(event.details)+'</p>':'')+
-          '<small>'+ (event.attendees?.length||0)+' going · '+(event.declined?.length||0)+' not going</small></li>';
+          '<small>'+ (event.attendees?.length||0)+' going · '+(event.declined?.length||0)+' not going</small></div></li>';
       }).join('')+'</ul>':'<p>No events in this period.</p>')+'</details>';
   }
   async function open(next) {
@@ -75,12 +164,14 @@ export function mountNotebook(root,events,request,safe,onDenied) {
       if(closed)return;
       date=next;revision=result.revision;
       const plan=meetingPlan(events,date),agenda=result.agenda||plan.agenda;
-      saved.replaceChildren(new Option('Saved meetings',''),...result.dates.map(d=>new Option(d,d)));
-      pane.innerHTML='<h2>'+safe(plan.title)+'</h2><p>Meeting agenda</p>'+sections.map((label,i)=>
-        `<section class="agenda-part surface"><header><small>0${i+1}</small><h3>${label}</h3></header>
+      saved.replaceChildren(new Option('Saved meetings',''),...result.dates.map(d=>new Option(dateLabel(d),d)));
+      heading.textContent=plan.title+' · '+dateLabel(date);
+      pane.innerHTML=sections.map((label,i)=>
+        `<section class="agenda-part"><header><small>0${i+1}</small><h3>${label}</h3></header>
         ${i===5?eventList(plan.past,'Past events · Last month'):i===6?eventList(plan.future,'Upcoming events · Next two months'):''}
-        <textarea aria-label="${label} notes" rows="3" maxlength="3000" placeholder="Notes for ${label.toLowerCase()}…">${safe(agenda[i].notes)}</textarea></section>`
+        <textarea aria-label="${label} notes" rows="2" maxlength="3000" placeholder="${prompts[i]}">${safe(agenda[i].notes)}</textarea><div class="agenda-text"></div></section>`
       ).join('');
+      summarize();mode(root.classList.contains('reading'));highlight(0);
       status.textContent=revision?'Saved':'New meeting';
     }catch(err){failure(err)}
     finally{picker.value=date;saved.value='';picker.disabled=saved.disabled=saveButton.disabled=false;pane.inert=false}
@@ -88,7 +179,9 @@ export function mountNotebook(root,events,request,safe,onDenied) {
   picker.onchange=()=>open(picker.value);
   saved.onchange=()=>open(saved.value);
   saveButton.onclick=()=>save().catch(()=>{});
-  pane.oninput=()=>{
+  pane.oninput=e=>{
+    if(!e.target.matches('textarea'))return;
+    fit(e.target);summarize();
     dirty=true;status.textContent='Unsaved changes';clearTimeout(timer);
     timer=setTimeout(()=>save().catch(()=>{}),650);
   };
@@ -99,13 +192,14 @@ export function mountNotebook(root,events,request,safe,onDenied) {
     if(closed||JSON.stringify(latest)===JSON.stringify(events))return;
     events=latest;
     const plan=meetingPlan(events,date);
-    const title=pane.querySelector('h2');
-    if(title)title.textContent=plan.title;
+    heading.textContent=plan.title+' · '+dateLabel(date);
     pane.querySelectorAll('.agenda-events').forEach((list,index)=>{
       const temp=document.createElement('template');
       temp.innerHTML=index?eventList(plan.future,'Upcoming events · Next two months'):eventList(plan.past,'Past events · Last month');
       temp.content.firstChild.open=list.open;
       list.replaceWith(temp.content);
     });
-  },close(){closed=true;clearTimeout(timer);window.removeEventListener('beforeunload',warn)}};
+  },close(){
+    window.removeEventListener('scroll',track);window.removeEventListener('resize',resize);
+    cancelAnimationFrame(frame);closed=true;clearTimeout(timer);window.removeEventListener('beforeunload',warn)}};
 }

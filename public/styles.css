@@ -698,28 +698,11 @@ dialog .push-panel{margin:0}
   .nav-link .nav-count{right:calc(50% - 23px);top:1px}
 }
 
-/* Chapter meetings */
-.notebook{max-width:780px;margin:auto}
-.notebook p,.gallery-viewer small,.gallery-viewer p{color:var(--muted);font-size:13px}
-.note-controls,.agenda-part header,.gallery-viewer header,.gallery-viewer footer,.gallery-viewer footer div,.gallery-viewer form{display:flex;align-items:center;gap:10px}
-.note-controls{margin:18px 0 26px;flex-wrap:wrap;align-items:flex-end}
-.note-controls label,.gallery-viewer label{display:grid;gap:6px;font-size:13px}
-.note-controls [role=status]{align-self:center;color:var(--orange);font-size:13px}
-.notebook :is(input,select,textarea),.gallery-viewer select{padding:10px;border-radius:10px;border:1px solid #ffffff22;background:#120f0e;color:inherit;font:inherit;min-width:0;font-size:16px}
-.agenda-part{padding:clamp(13px,3vw,22px);margin:16px 0}
-.agenda-part h3{flex:1;font-size:16px;margin:0}
-.agenda-part small,.agenda-events time,.gallery-viewer small,#inbox-banner strong{color:var(--orange)}
-.agenda-part textarea{width:100%;resize:vertical;margin-top:14px}
-.agenda-events{font-size:14px;margin-top:15px;line-height:1.6}
-.agenda-events summary{cursor:pointer}
-.agenda-events ul{list-style:none;padding:0;max-height:210px;overflow:auto}
-.agenda-events time{font-variant-numeric:tabular-nums;margin-right:8px}
-@media(max-width:700px){
-  .sidebar nav:has(a[href="#notes"]){grid-template-columns:repeat(7,minmax(0,1fr))}
-  .sidebar nav:has(a[href="#notes"]) .nav-link>span{font-size:clamp(7px,1.95vw,10px)}
-  .agenda-part header{flex-wrap:wrap}
-  .agenda-part header input{max-width:130px;padding:6px}
-}
+.gallery-viewer small,.gallery-viewer p{color:var(--muted);font-size:13px}
+.gallery-viewer header,.gallery-viewer footer,.gallery-viewer footer div,.gallery-viewer form{display:flex;align-items:center;gap:10px}
+.gallery-viewer label{display:grid;gap:6px;font-size:13px}
+.gallery-viewer select{padding:10px;border-radius:10px;border:1px solid #ffffff22;background:#120f0e;color:inherit;font:inherit;min-width:0;font-size:16px}
+.gallery-viewer small,#inbox-banner strong{color:var(--orange)}
 #inbox-banner:not(:empty){position:fixed;top:calc(env(safe-area-inset-top) + 10px);left:50%;transform:translateX(-50%);width:min(440px,94vw);display:flex;z-index:5000;border-radius:19px;background:#2b201bf7;border:1px solid #ff873f60;box-shadow:0 12px 42px #0009;overflow:hidden}
 #inbox-banner button{padding:15px;color:inherit;text-align:left;background:none;border:0}
 #inbox-banner button:first-child{flex:1;min-width:0;font-size:14px}
@@ -752,9 +735,6 @@ dialog.gallery-viewer[open]{display:flex;flex-direction:column;width:min(1100px,
 .message-item .photo-grid button{width:100%;max-height:260px}
 @media(max-width:520px){.gallery-viewer footer,.gallery-viewer footer div{gap:4px}.gallery-viewer button{padding:0 9px;font-size:13px}.gallery-viewer .lens button{font-size:22px}}
 
-.agenda-events li{padding:10px 0;border-top:1px solid var(--border);overflow-wrap:anywhere}
-.agenda-events li p{margin:4px 0;white-space:pre-line}
-.agenda-events li small{color:#ecc3a8}
 .tagged-event{display:grid;gap:10px;margin:10px 0;padding:13px;background:linear-gradient(140deg,#39271d,#1a1614);border:1px solid #fb995a52;border-radius:15px;text-align:left;min-width:0;overflow-wrap:anywhere}
 .tagged-event button{color:inherit;background:none;border:0}
 .tagged-event>button{display:grid;gap:5px;text-align:left;padding:0;font-size:13px;color:#d8cbc2}
@@ -769,7 +749,7 @@ dialog.gallery-viewer[open]{display:flex;flex-direction:column;width:min(1100px,
 .message-form input{min-width:0;flex:1}
 .pull-ready:before{content:'Release to refresh';position:fixed;z-index:800;top:calc(env(safe-area-inset-top) + 12px);left:50%;transform:translateX(-50%);background:#3b281d;color:#ffa96f;border-radius:24px;padding:12px 20px;font-size:14px;pointer-events:none}
 .calendar-day .nav-count{position:absolute;right:1px;top:1px;min-width:16px;height:16px;font-size:10px;padding:0 4px;pointer-events:none}
-.agenda-part header{flex-wrap:nowrap}
+
 
 
 /* Calendar attachments */
@@ -945,4 +925,91 @@ dialog.event-picker[open]{display:flex;flex-direction:column;gap:14px;height:min
  .page-heading:has(.gc-tools){flex-wrap:wrap;gap:10px}
  .gc-tools .button{padding:10px 12px;font-size:13px}
  .gc-tools .text-link{font-size:12px}
+}
+
+/* Chapter Notes */
+.notebook{max-width:1110px;margin:auto;--line:#f8ddc71e;--paper:#1c1917}
+.notes-cover{isolation:isolate;position:relative;overflow:hidden;padding:clamp(22px,3vw,38px);border:1px solid #f0985538;border-radius:22px 22px 0 0;background:radial-gradient(ellipse at 96% 10%,#8f441d66,transparent 70%),linear-gradient(115deg,#211914,#351f15)}
+.notes-cover:before{content:'';position:absolute;inset:0;z-index:-1;background:repeating-linear-gradient(120deg,transparent 0 13px,#ffbd8c1a 13px 14px);mask-image:linear-gradient(90deg,transparent 35%,black)}
+.notes-cover img{position:absolute;z-index:-1;right:5%;height:85%;top:7.5%;filter:drop-shadow(0 8px 14px #10070077);transform:rotate(7deg)}
+.notes-kicker{display:flex;gap:8px;align-items:center;text-transform:uppercase;font-size:11px;font-weight:750;letter-spacing:.15em;color:#ffb684}
+.notes-cover h1{margin:12px 0 10px;font:400 clamp(39px,5vw,68px)/1.15 var(--type);text-transform:uppercase;letter-spacing:.01em}
+.notes-cover em{color:#ff9654;font-style:normal}
+.meeting-name{font-size:15px;line-height:1.55;color:#eddbcc;max-width:72%;overflow-wrap:anywhere}
+.note-controls{display:flex;gap:16px;align-items:end;flex-wrap:wrap;padding:18px 24px;background:var(--paper);border:1px solid var(--line);border-top:none;border-radius:0 0 22px 22px}
+.note-controls label{display:grid;gap:7px;min-width:0;color:#d0bfb3;font-size:12px;font-weight:600}
+.notebook :is(select,input,textarea){color:var(--text);min-width:0;width:100%;background:#120f0e;border:1px solid #ffffff24;border-radius:11px;padding:10px 12px;font-family:inherit;font-size:16px;font-weight:400}
+.notebook :is(select,input){height:44px;line-height:normal}
+.save-meeting{display:flex;align-items:center;gap:14px;margin-left:auto;flex:1;justify-content:flex-end}
+.save-meeting button{display:flex;align-items:center;gap:7px;min-height:44px;border-radius:12px;white-space:nowrap}
+.save-meeting [role=status]{font-size:13px;color:#dfc9b8;min-width:80px;text-align:right;line-height:1.5}
+.notes-layout{display:grid;grid-template-columns:262px minmax(0,1fr);gap:22px;align-items:start;margin-top:24px}
+.agenda-index,.agenda-part{border-radius:19px;background:var(--paper);border:1px solid var(--line)}
+.agenda-index{position:sticky;top:14px;padding:18px 12px 12px;max-height:calc(100dvh - 28px);overflow:auto;z-index:2}
+.index-heading{display:flex;align-items:center;justify-content:space-between;margin:0 7px}
+.index-heading h2{font-size:18px;letter-spacing:-.03em}
+.note-total{color:#d5baaa;font-size:12px}
+.notes-track{margin:13px 7px 17px;height:4px;border-radius:3px;background:#ffffff14;overflow:hidden}
+.notes-track i{display:block;height:100%;background:var(--orange);transition:width .25s}
+.section-links button,.reading-toggle{display:flex;align-items:center;gap:10px;width:100%;padding:11px 9px;border:0;border-radius:10px;color:#d9cec5;background:transparent;text-align:left;font-size:14px;line-height:1.45}
+.section-links button span{color:#b09d90;font:12px monospace}
+.section-links button:hover{background:#ffffff0a}
+.section-links button[aria-current=step]{background:#43291c;color:#ffb783}
+.section-links button[aria-current=step] span{color:var(--orange)}
+.section-links button.has-notes i{width:6px;height:6px;flex:none;margin-left:auto;border-radius:50%;background:#ff9955}
+.reading-toggle{justify-content:center;border:1px solid #ffac7744;background:#ff873f0b;color:#ffad78;margin-top:14px;font-weight:650}
+.reading-toggle:hover,.reading-toggle[aria-pressed=true]{background:#ff944f;color:#21150c}
+.agenda-jump,.agenda-text,.reading textarea{display:none}
+.minutes-body{display:grid;gap:16px;min-width:0}
+.agenda-part{padding:22px;scroll-margin-top:18px;min-width:0}
+.agenda-part:focus-within{border-color:#ff964f99}
+.agenda-part header{display:flex;align-items:center;gap:13px;margin-bottom:16px}
+.agenda-part header small{display:grid;place-items:center;flex:none;width:35px;height:35px;border-radius:11px;color:#ffab73;background:#ff803318;font:600 14px monospace}
+.agenda-part h3{font-size:20px;letter-spacing:-.025em;line-height:1.3}
+.agenda-part textarea{display:block;resize:none;line-height:1.65;min-height:102px;padding:14px 16px;overflow:hidden;border-color:#ffffff18}
+.agenda-part textarea:focus{outline:none;background:#17120f;border-color:#ff975066}
+.agenda-part textarea::placeholder{color:#ab9c91}
+.reading .agenda-part textarea{display:none}
+.reading .agenda-text{display:block;white-space:pre-wrap;overflow-wrap:anywhere;font-size:19px;line-height:1.7}
+.agenda-text.blank{color:var(--muted);font-size:15px}
+.agenda-events{background:#ffffff05;border-radius:12px;margin:0 0 14px;border:1px solid var(--line);font-size:14px;line-height:1.55}
+.agenda-events summary{cursor:pointer;color:#f9c39f;padding:12px;font-weight:600}
+.agenda-events summary b{float:right;color:var(--orange)}
+.agenda-events ul{padding:0 15px;list-style:none;margin:0}
+.agenda-events li{display:flex;gap:14px;align-items:flex-start;padding:15px 0;border-top:1px solid var(--line);overflow-wrap:anywhere}
+.agenda-events time{display:grid;place-items:center;flex:none;background:#39261c;color:#ffae76;font-weight:bold;font-size:11px;text-transform:uppercase;width:46px;padding:6px 0;border-radius:11px}
+.agenda-events time b{font-size:19px;color:#fff}
+.agenda-events p{color:#c4b6ab;font-size:14px;margin:4px 0;white-space:pre-line}
+.agenda-events>p{padding:0 14px 12px}
+.agenda-events small{color:#f6b489;font-size:12px}
+@media(max-width:1100px){
+ .notes-layout{grid-template-columns:1fr;gap:12px;margin-top:12px}
+ .agenda-index{top:5px;display:flex;gap:8px;padding:8px;box-shadow:0 6px 16px #0005;overflow:visible}
+ .section-links,.index-heading,.notes-track{display:none}
+ .agenda-jump{display:block;min-width:0;flex:1}
+ .reading-toggle{margin:0;width:auto;white-space:nowrap}
+ .agenda-part{scroll-margin-top:80px}
+ .note-controls label{flex:1}
+}
+@media(max-width:700px){
+ .notes-cover{padding:19px 16px}
+ .notes-cover h1{font-size:clamp(30px,8.7vw,44px)}
+ .notes-cover img{height:auto;width:21%;top:17%;right:4%}
+ .notes-kicker{font-size:10px}
+ .meeting-name{font-size:13px;max-width:100%;padding-top:4px}
+ .note-controls{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));padding:14px;gap:12px 8px}
+ .note-controls :is(input,select){padding-inline:6px;max-width:100%}
+ .save-meeting{grid-column:1/-1;margin:0;justify-content:space-between}
+ .save-meeting [role=status]{text-align:left}
+ .agenda-part{padding:15px}
+ .agenda-part h3{font-size:18px}
+ .agenda-part textarea{padding:12px;min-height:115px}
+ .agenda-part header{margin-bottom:12px}
+ .agenda-index select{padding-inline:7px;text-overflow:ellipsis}
+ .reading-toggle{font-size:13px;gap:5px}
+ .agenda-events summary{font-size:13px}
+}
+@media(max-width:390px){
+ .note-controls label{grid-column:1/-1}
+ .reading-toggle svg{display:none}
 }

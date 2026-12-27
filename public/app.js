@@ -1,5 +1,5 @@
 import {openViewer} from './viewer.js';
-import {mountNotebook} from './notebook.js';
+import {mountNotebook} from './notebook.js?v=19';
 import { cropProfile,compressPost } from './images.js';
 import { calendarFile, exportWindow } from './export.js';
 import { intro } from './intro.js';
@@ -343,8 +343,31 @@ let notebookUI;
 const isMC=()=>!preview&&data&&currentMember().group==='DeMolays'&&currentMember().office==='MC';
 function closeNotes(){notebookUI?.close();notebookUI=null}
 function notesPage(){
-  return '<div class="notebook"><h1>Chapter Notes</h1><p>Master Councilor only · Notes save automatically by meeting date.</p><div class="note-controls"><label>Meeting date<input type="date"></label><select aria-label="Saved meetings"></select><button class="button primary" data-save>Save</button><span role="status"></span></div><div class="minutes-body"></div></div>';
+  return `<div class="notebook">
+    <header class="notes-cover">
+      <div class="notes-kicker">${icon('notes',16)} Master Councilor</div>
+      <h1>Chapter <em>Notes</em></h1>
+      <div class="meeting-name"></div>
+      <img src="${chapterMark}" alt="">
+    </header>
+    <div class="note-controls">
+      <label>Meeting date<input type="date"></label>
+      <label>Meeting history<select aria-label="Saved meetings"><option>Saved meetings</option></select></label>
+      <div class="save-meeting"><span role="status">Loading…</span><button class="button primary" data-save>${icon('save',16)} Save</button></div>
+    </div>
+    <div class="notes-layout">
+      <aside class="agenda-index">
+        <div class="index-heading"><h2>Agenda</h2><span class="note-total"></span></div>
+        <div class="notes-track" aria-hidden="true"><i></i></div>
+        <div class="section-links"></div>
+        <label class="agenda-jump"><select aria-label="Jump to section"></select></label>
+        <button class="reading-toggle" aria-pressed="false">${icon('notes',17)}<span>Read mode</span></button>
+      </aside>
+      <div class="minutes-body"></div>
+    </div>
+  </div>`;
 }
+
 function render() {
   arrivals(data);
   if(view==='notes'&&!isMC()){view='home';history.replaceState(null,'','#home')}
