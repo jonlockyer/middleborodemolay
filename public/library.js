@@ -1,13 +1,17 @@
 export async function mountLibrary(root,request,safe,icon){
-  const [docs,rows]=await Promise.all([request('library'),request('library/drive').catch(error=>{if(error.status===404)return [];throw error})]);
+  const [docs,source]=await Promise.all([request('library'),request('library/drive').catch(error=>{if(error.status===404)return [];throw error})]);
   if(!root.isConnected)return;
+  const rows=source.filter(f=>f.section!=='Photos'&&f.title!=='Photos').map(f=>{
+    const entries=f.entries.filter(e=>!e.type.endsWith(' items'));
+    return {...f,entries,count:entries.length};
+  });
   let category='All';
   const groups=['All','Meetings','Membership','Releases','Planning','Awards'];
   const address=id=>'/api/library/'+id;
   root.innerHTML=`<header class="library-cover"><div class="notes-kicker">${icon('notes',17)} Middleboro DeMolay</div>
     <h1>Chapter <em>Info</em></h1><p>${rows.length} folders · ${docs.length} quick reads · Members only</p>
     <button class="button secondary" data-copy>Copy page link</button></header>
-    <label class="library-search">${icon('search')}<input type="search" placeholder="Search files, folders and albums…" aria-label="Search chapter library"></label>
+    <label class="library-search">${icon('search')}<input type="search" placeholder="Search files and folders…" aria-label="Search chapter library"></label>
     <div class="drive-directory"></div><h2>Quick reads</h2><div class="library-tabs">${groups.map(g=>'<button>'+g+'</button>').join('')}</div><div class="library-grid"></div>`;
   const grid=root.querySelector('.library-grid'),search=root.querySelector('input');
   const tabs=[...root.querySelectorAll('.library-tabs button')];
@@ -41,8 +45,8 @@ export async function mountLibrary(root,request,safe,icon){
           }).join('')+'</div>';
       }).join('');
       if(!body)return '';
-      return '<details '+(words[0]?'open':'')+'><summary>'+icon(section==='Photos'?'photos':'notes',20)+safe(section)+'<small>'+count.toLocaleString()+' items</small></summary>'+
-        '<div class="drive-links">'+external(folders[0].url,'Open in Drive')+(section==='Photos'?'<a href="#photos">Portal albums →</a>':'')+'</div>'+body+'</details>';
+      return '<details '+(words[0]?'open':'')+'><summary>'+icon('notes',20)+safe(section)+'<small>'+count.toLocaleString()+' items</small></summary>'+
+        '<div class="drive-links">'+external(folders[0].url,'Open in Drive')+'</div>'+body+'</details>';
     }).join('');
     directory.innerHTML=blocks?'<p>Google Drive links open in a new tab. Your Google account needs access.</p>'+blocks:'';
   }
