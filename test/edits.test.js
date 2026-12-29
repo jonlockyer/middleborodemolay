@@ -31,9 +31,9 @@ test('protected documents and message revisions',async t=>{
   const {mkdirSync,writeFileSync}=await import('node:fs');
   const dir=join(process.env.CHAPTER_DB,'..','library');
   mkdirSync(dir);
-  for(const name of ['catalog.json','0.pdf','doc0-1.jpg','cover0.jpg']){
+  for(const name of ['drive.json','catalog.json','0.pdf','doc0-1.jpg','cover0.jpg']){
     writeFileSync(join(dir,name),'fixture');
-    const path=name==='catalog.json'?'library':'library/'+name;
+    const path=name==='drive.json'?'library/drive':name==='catalog.json'?'library':'library/'+name;
     assert.equal((await fetch(origin+'/api/'+path)).status,401);
     const result=await d.call(path);
     assert.equal(result.headers.get('cache-control'),'private, no-store');

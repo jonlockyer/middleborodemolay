@@ -1,14 +1,14 @@
 export async function mountLibrary(root,request,safe,icon){
-  const docs=await request('library');
+  const [docs,rows]=await Promise.all([request('library'),request('library/drive').catch(error=>{if(error.status===404)return [];throw error})]);
   if(!root.isConnected)return;
   let category='All';
   const groups=['All','Meetings','Membership','Releases','Planning','Awards'];
   const address=id=>'/api/library/'+id;
   root.innerHTML=`<header class="library-cover"><div class="notes-kicker">${icon('notes',17)} Middleboro DeMolay</div>
-    <h1>Chapter <em>Info</em></h1><p>${docs.length} documents · Members only</p>
+    <h1>Chapter <em>Info</em></h1><p>${rows.length} folders · ${docs.length} quick reads · Members only</p>
     <button class="button secondary" data-copy>Copy page link</button></header>
-    <label class="library-search">${icon('search')}<input type="search" placeholder="Find a document…" aria-label="Find a document"></label>
-    <div class="library-tabs">${groups.map(g=>'<button>'+g+'</button>').join('')}</div><div class="library-grid"></div>`;
+    <label class="library-search">${icon('search')}<input type="search" placeholder="Search files, folders and albums…" aria-label="Search chapter library"></label>
+    <div class="drive-directory"></div><h2>Quick reads</h2><div class="library-tabs">${groups.map(g=>'<button>'+g+'</button>').join('')}</div><div class="library-grid"></div>`;
   const grid=root.querySelector('.library-grid'),search=root.querySelector('input');
   const tabs=[...root.querySelectorAll('.library-tabs button')];
   root.querySelector('[data-copy]').onclick=async e=>{
@@ -17,7 +17,37 @@ export async function mountLibrary(root,request,safe,icon){
     try{await navigator.clipboard.writeText(url);button.textContent='Link copied'}
     catch{prompt('Copy the members-only link',url)}
   };
+  const directory=root.querySelector('.drive-directory');
+  const sections=[...new Set(rows.map(r=>r.section))];
+  function external(url,label){
+    if(!/^https:\/\/(docs|drive)\.google\.com\//.test(url))return '';
+    return '<a target="_blank" rel="noopener noreferrer" href="'+safe(url)+'">'+label+' ↗</a>';
+  }
+  function drawDirectory(){
+    const words=search.value.trim().toLowerCase().split(/\s+/);
+    const matches=text=>words.every(w=>text.toLowerCase().includes(w));
+    const blocks=sections.map(section=>{
+      const folders=rows.filter(f=>f.section===section);
+      const count=folders.reduce((n,f)=>n+f.count,0);
+      const body=folders.sort((a,b)=>a.folder.localeCompare(b.folder)).map(f=>{
+        const heading=section+' '+f.folder;
+        const files=f.entries.filter(e=>matches(heading+' '+e.title+' '+e.type+' '+(docs[e.local]?.title||'')));
+        if(!files.length&&(!f.folder||!matches(heading)))return '';
+        return '<div class="drive-folder">'+external(f.url,safe(f.folder||section))+
+          files.map(e=>{
+            const doc=docs[e.local];
+            return doc?'<button data-doc="'+doc.id+'">'+safe(doc.title)+'<small>Read here</small></button>':
+              external(e.url,safe(e.title)+'<small>'+safe(e.type)+'</small>');
+          }).join('')+'</div>';
+      }).join('');
+      if(!body)return '';
+      return '<details '+(words[0]?'open':'')+'><summary>'+icon(section==='Photos'?'photos':'notes',20)+safe(section)+'<small>'+count.toLocaleString()+' items</small></summary>'+
+        '<div class="drive-links">'+external(folders[0].url,'Open in Drive')+(section==='Photos'?'<a href="#photos">Portal albums →</a>':'')+'</div>'+body+'</details>';
+    }).join('');
+    directory.innerHTML=blocks?'<p>Google Drive links open in a new tab. Your Google account needs access.</p>'+blocks:'';
+  }
   function draw(){
+    drawDirectory();
     tabs.forEach(b=>b.setAttribute('aria-pressed',b.textContent===category));
     const shown=docs.filter(d=>(category==='All'||category===d.category)&&(d.title+' '+d.category).toLowerCase().includes(search.value.trim().toLowerCase()));
     grid.innerHTML=shown.map(d=>`<button class="doc-tile" data-doc="${d.id}">
@@ -26,7 +56,7 @@ export async function mountLibrary(root,request,safe,icon){
   }
   search.oninput=draw;
   for(const b of tabs)b.onclick=()=>{category=b.textContent;draw()};
-  grid.onclick=e=>{
+  directory.onclick=grid.onclick=e=>{
     const button=e.target.closest('[data-doc]');
     if(button)openDoc(docs.find(d=>d.id===Number(button.dataset.doc)),button);
   };
