@@ -84,7 +84,7 @@ let toastTimer;
 
 function route() {
   const section = location.hash.slice(1);
-  return ['notes','calendar', 'photos', 'messages', 'members', 'notifications'].includes(section) ? section : 'home';
+  return ['info','notes','calendar', 'photos', 'messages', 'members', 'notifications'].includes(section) ? section : 'home';
 }
 
 function groupChat(id=activeContact){
@@ -269,6 +269,7 @@ function checkInviteSession(){
   return true;
 }
 function showAuth(error = '') {
+  document.querySelector('.doc-reader')?.close();
   document.querySelector('.event-picker')?.close();
   closeNotes();clearAlerts();document.querySelector('.gallery-viewer')?.close();
   dialog.replaceChildren();
@@ -328,7 +329,7 @@ async function loadSession() {
     saved = new Set();
     try { saved = new Set(JSON.parse(localStorage.getItem(savedKey()) || '[]')); }
     catch { /* Browsers may block local storage. */ }
-    activeContact = contacts()[0]?.id;
+    activeContact = inbox()[0]?.id;
     const fromMessage=openMessageLink();
     launchedFromAlert=fromMessage;
     render();
@@ -353,6 +354,7 @@ function notesPage(){
     <div class="note-controls">
       <label>Meeting date<input type="date"></label>
       <label>Meeting history<select aria-label="Saved meetings"><option>Saved meetings</option></select></label>
+      <a href="#info" class="button secondary notes-info">${icon("notes",17)} Chapter Info</a>
       <div class="save-meeting"><span role="status">Loading…</span><button class="button primary" data-save>${icon('save',16)} Save</button></div>
     </div>
     <div class="notes-layout">
@@ -370,11 +372,13 @@ function notesPage(){
 
 function render() {
   arrivals(data);
+  if(preview&&view==='info')view='home';
+  if(view==='info'&&app.querySelector('.chapter-info')){app.querySelector('nav').innerHTML=nav();return}
   if(view==='notes'&&!isMC()){view='home';history.replaceState(null,'','#home')}
   if(view==='notes'&&notebookUI){app.querySelector('nav').innerHTML=nav();notebookUI.update(data.events);return}
   closeNotes();
-  const titles = { notes:'Chapter Notes', home: 'Middleboro DeMolay', calendar: 'Calendar', photos:'Photos', messages: 'Messages', members: 'Members', notifications: 'Notifications' };
-  const content = { notes:notesPage, home: homePage, calendar: calendarPage, photos:photosPage, messages: messagesPage, members: membersPage, notifications: notificationsPage };
+  const titles = { info:'Chapter Info', notes:'Chapter Notes', home: 'Middleboro DeMolay', calendar: 'Calendar', photos:'Photos', messages: 'Messages', members: 'Members', notifications: 'Notifications' };
+  const content = { info:()=>'<section class="chapter-info">Loading documents…</section>', notes:notesPage, home: homePage, calendar: calendarPage, photos:photosPage, messages: messagesPage, members: membersPage, notifications: notificationsPage };
   const unread = reminders().filter(notice=>!notice.read).length;
   const profile = currentMember();
   app.innerHTML = `
@@ -400,6 +404,14 @@ function render() {
       <main class="page" id="main">${content[view]()}</main>
     </div>`;
   dateBadges();
+  if(view==='info'){
+    const root=app.querySelector('.chapter-info');
+    import('./library.js').then(({mountLibrary})=>mountLibrary(root,requestApi,safe,icon)).catch(error=>{
+      if(!root.isConnected)return;
+      if(error.status===401)showError(error);
+      else root.textContent='Could not load documents. Refresh to try again.';
+    });
+  }
   if(view==='notes')notebookUI=mountNotebook(app.querySelector('.notebook'),data.events,requestApi,safe,()=>{
     closeNotes();location.hash='home';loadSession();
   });
@@ -638,6 +650,65 @@ function calendarPage() {
     </div>`;
 }
 
+function inbox(){
+  return contacts().filter(p=>p.room||data.conversations[threadKey(p.id)]?.length);
+}
+function newChat(){
+  const people=data.members.filter(p=>p.id!==data.memberId);
+  showDialog('New conversation',`<div class="editor"><input type="search" placeholder="Find a chapter member…" aria-label="Find a chapter member" autofocus>
+    <div class="room-list dm-choices">${people.map(p=>`<button data-action="write" data-id="${safe(p.id)}" data-name="${safe(p.name.toLowerCase())}">${avatar(p)}<span><strong>${safe(p.name)}</strong><small>${safe(officeName(p)||p.group)}</small></span>${icon('message',17)}</button>`).join('')}</div>
+    <p class="form-note" hidden>No matching members.</p></div>`);
+  const search=dialog.querySelector('input');
+  search.oninput=()=>{
+    const rows=[...dialog.querySelectorAll('[data-name]')];
+    for(const row of rows)row.hidden=!row.dataset.name.includes(search.value.toLowerCase().trim());
+    dialog.querySelector('p').hidden=rows.some(row=>!row.hidden);
+  };
+  search.oninput();
+}
+function thread(){
+  return data.conversations[threadKey(activeContact)]||[];
+}
+function messageById(id){return thread().find(m=>m.id===id)}
+function directInfo(){
+  const p=member(activeContact);
+  showDialog('Conversation',`<div class="person-card">${avatar(p)}<h3>${safe(p.name)}</h3><small>${safe(officeName(p)||p.group)}</small>
+    ${p.bio?'<p>'+safe(p.bio)+'</p>':''}</div>
+    <div class="dm-options">
+      <button data-action="person" data-id="${safe(p.id)}">${icon('users')} View full profile</button>
+      <button data-action="shared-media">${icon('photos')} Shared photos and videos</button>
+      <button data-action="shared-events">${icon('calendar')} Shared events</button>
+    </div>`);
+}
+function showShared(media){
+  const rows=thread().filter(m=>!m.unsent).slice().reverse();
+  const items=media?rows.map(m=>photoGrid(m.photos)+(m.photoRef?photoGrid([m.photoRef.id],m.photoRef.source==='archive'):'')).join(''):
+    [...new Set(rows.map(m=>m.eventId).filter(Boolean))].map(eventCard).join('');
+  showDialog(media?'Shared photos and videos':'Shared events','<div class="dm-shared">'+(items||'<p class="empty">Nothing shared yet.</p>')+'</div>');
+}
+function stamp(value){
+  return new Date(value).toLocaleString('en-US',{month:'short',day:'numeric',year:'numeric',hour:'numeric',minute:'2-digit'});
+}
+function messageRow(message,i,history,person){
+  const mine=message.from===data.memberId;
+  const date=!i||calendarKey(calendarDate(message.created))!==calendarKey(calendarDate(history[i-1].created))?'<div class="chat-date">'+longDate(calendarDate(message.created))+'</div>':'';
+  const id=safe(message.id);
+  const label=mine?'You':safe(member(message.from).name);
+  if(message.unsent)return date+'<div class="unsent-message">'+label+' unsent a message · '+stamp(message.unsent)+'</div>';
+  return date+`<div class="message-item ${mine?'outgoing':''}">
+    ${person.room&&!mine?'<strong class="room-sender">'+label+'</strong>':''}<p>${safe(message.body)}</p>
+    ${photoGrid(message.photos)}${message.photoRef?photoGrid([message.photoRef.id],message.photoRef.source==='archive'):''}${eventCard(message.eventId)}
+    <div class="dm-meta"><time datetime="${safe(message.created)}">${clock(message.created)}</time>
+      ${message.edited?'<button class="dm-edited" data-action="original-message" data-id="'+id+'">Edited</button>':''}
+      ${mine&&!preview?'<button aria-label="Message options" class="dm-more" data-action="message-options" data-id="'+id+'">•••</button>':''}
+    </div></div>`;
+}
+async function reviseMessage(type,id,body){
+  const peer=activeContact;
+  data=await requestApi('change',{type,id,thread:threadKey(peer),body});
+  dialog.close();
+  if(view==='messages')patchChat();
+}
 function contactRow(person) {
   const last = data.conversations[threadKey(person.id)]?.at(-1);
   return `<button class="contact ${activeContact === person.id ? 'selected' : ''}" data-action="contact" data-id="${person.id}" data-name="${safe(person.name.toLowerCase())}" aria-pressed="${activeContact === person.id}">
@@ -649,7 +720,7 @@ function roomMembers(room){
   return data.members.filter(p=>room.ids.includes(p.id));
 }
 function chatHeading(person){
-  if(!person.room)return avatar(person)+'<strong>'+safe(person.name)+'</strong>';
+  if(!person.room)return '<button type="button" class="room-heading" data-action="direct-info">'+avatar(person)+'<span><strong>'+safe(person.name)+'</strong><small>Profile & options</small></span>›</button>';
   const count=roomMembers(person).length;
   return '<button type="button" data-action="room-info" class="room-heading">'+avatar(person)+
     '<span><strong>'+safe(person.name)+'</strong><small>'+count+(count===1?' member':' members')+' · View group</small></span>'+icon('chevron',17)+'</button>';
@@ -679,7 +750,7 @@ function chatTools(){
   if(preview)return '';
   const group=currentMember().group;
   const rejoin=['Advisors','DeMolays'].includes(group)&&!data.rooms?.some(r=>r.official);
-  return '<div class="gc-tools"><button class="button primary" data-action="new-room">'+icon('plus',17)+' New group</button>'+
+  return '<div class="gc-tools"><button class="button primary" data-action="new-chat">'+icon('plus',17)+' New chat</button><button class="button secondary" data-action="new-room">New group</button>'+
     (rejoin?'<button class="text-link" data-action="rejoin-room" data-id="room-'+safe(group)+'">Rejoin '+(group==='DeMolays'?'DeMolay GC':'Advisors chat')+'</button>':'')+'</div>';
 }
 function newGroup(){
@@ -707,7 +778,7 @@ async function switchRoom(type,id,fields={}){
   if(type==='leave-room')clearAlerts();
   data=next;
   mobileConversation=type!=='leave-room';
-  activeContact=mobileConversation?(next.createdRoom||id):contacts()[0]?.id;
+  activeContact=mobileConversation?(next.createdRoom||id):inbox()[0]?.id;
   if(dialog.open)dialog.close();
   render();slide(mobileConversation?1:-1);
   if(!mobileConversation)flash('You left the group.');
@@ -716,7 +787,7 @@ async function switchRoom(type,id,fields={}){
 
 function messagesPage() {
   if (!activeContact) {
-    return `<div class="page-heading"><h1>Messages</h1>${chatTools()}</div><div class="surface empty">Conversations will appear when other members join the chapter hub.</div>`;
+    return `<div class="page-heading"><h1>Messages</h1>${chatTools()}</div><div class="surface empty">Use + New chat to start a conversation with a member.</div>`;
   }
   const person = member(activeContact);
   const history = data.conversations[threadKey(activeContact)] ?? [];
@@ -725,12 +796,12 @@ function messagesPage() {
     <div class="surface messages-layout ${mobileConversation ? 'show-thread' : ''}">
       <section class="contacts" aria-label="Conversations">
         <label class="contact-search">${icon('search', 17)}<input id="contact-search" type="search" placeholder="Search chats" aria-label="Search members"></label>
-        <div class="contacts-list">${contacts().sort((a,b)=>{if(!!a.official!==!!b.official)return a.official?-1:1;const last=p=>Date.parse(data.conversations[threadKey(p.id)]?.at(-1)?.created)||0;return last(b)-last(a)}).map(contactRow).join('')}<div id="no-results" class="empty" hidden>No members found.</div></div>
+        <div class="contacts-list">${inbox().sort((a,b)=>{if(!!a.official!==!!b.official)return a.official?-1:1;const last=p=>Date.parse(data.conversations[threadKey(p.id)]?.at(-1)?.created)||0;return last(b)-last(a)}).map(contactRow).join('')}<div id="no-results" class="empty" hidden>No members found.</div></div>
       </section>
       <section class="conversation" aria-label="Chat with ${safe(person.name)}">
         <header class="conversation-header"><button class="icon-button message-back" data-action="back-messages" aria-label="Back to conversations">${icon('back', 18)}</button>${chatHeading(person)}</header>
         <div class="message-history">
-          ${history.length ? history.map((message,i) => `${!i||calendarKey(calendarDate(message.created))!==calendarKey(calendarDate(history[i-1].created))?'<div class="chat-date">'+longDate(calendarDate(message.created))+'</div>':''}<div class="message-item ${message.from === data.memberId ? 'outgoing' : ''}">${person.room&&message.from!==data.memberId?'<strong class="room-sender">'+safe(member(message.from).name)+'</strong>':''}<p>${safe(message.body)}</p>${photoGrid(message.photos)}${message.photoRef?photoGrid([message.photoRef.id],message.photoRef.source==="archive"):""}${eventCard(message.eventId)}<time datetime="${message.created}">${clock(message.created)}</time></div>`).join('') : `<div class="empty">Start a conversation with ${safe(person.name)}.</div>`}
+          ${history.length ? history.map((message,i)=>messageRow(message,i,history,person)).join('') : `<div class="empty">Start a conversation with ${safe(person.name)}.</div>`}
         </div>
         <form class="message-form" data-form="message">${mediaControl(true)}${eventSelect(null,true)}<input name="body" aria-label="Message" placeholder="Write a message…" maxlength="1500" autocomplete="off"><button class="button primary send-button" aria-label="Send message">${icon('send', 21)}</button></form>
       </section>
@@ -1284,6 +1355,7 @@ function displayMonth(date) {
 }
 
 window.addEventListener('hashchange', async () => {
+  document.querySelector('.doc-reader')?.close();
   document.querySelector('.event-picker')?.close();
   if(notebookUI&&location.hash!=='#notes'){
     try{await notebookUI.save()}catch{history.replaceState(null,'','#notes');return}
@@ -1305,6 +1377,7 @@ window.addEventListener('hashchange', async () => {
   const direction=links.indexOf('#'+next)-links.indexOf('#'+view);
   const navigating = next !== view;
   if (navigating) {
+    if(view==='messages'&&!inbox().some(p=>p.id===activeContact))activeContact=inbox()[0]?.id;
     view = next;
     mobileConversation = false;
     window.scrollTo(0, 0);
@@ -1421,6 +1494,7 @@ document.addEventListener('click', async (event) => {
     }
     case 'write':
       dialog.close();
+      if(view==='messages'&&mobileConversation&&activeContact===id){app.querySelector('.message-form input[name=body]')?.focus();break}
       activeContact = id;
       mobileConversation = true;
       view = 'messages';
@@ -1450,6 +1524,34 @@ document.addEventListener('click', async (event) => {
       perform(async()=>{await requestApi('subscription',{action:'revoke'});dialog.close();flash('Link revoked. Remove the old subscription from Google Calendar.');});
       break;
     case 'export-calendar': showCalendarExport(); break;
+    case 'new-chat':newChat();break;
+    case 'direct-info':directInfo();break;
+    case 'shared-media':showShared(true);break;
+    case 'shared-events':showShared(false);break;
+    case 'original-message':{
+      const m=messageById(id);
+      if(m?.edited)showDialog('Message history',`<div class="dm-history"><small>Original · ${stamp(m.created)}</small><p>${safe(m.originalBody)}</p><small>Edited · ${stamp(m.edited)}</small><p>${safe(m.body)}</p></div>`);
+      break;
+    }
+    case 'message-options':{
+      const m=messageById(id);
+      if(!m||m.unsent||m.from!==data.memberId)break;
+      showDialog('Message options',`<div class="dm-history"><p>${safe(m.body)}</p></div><div class="dm-options">
+        <button data-action="edit-message" data-id="${safe(id)}">${icon('edit')} Edit message</button>
+        <button class="delete-link" data-action="unsend-message" data-id="${safe(id)}">${icon('trash')} Unsend for everyone</button></div>`);
+      break;
+    }
+    case 'edit-message':{
+      const m=messageById(id);
+      if(!m||m.unsent||m.from!==data.memberId)break;
+      showDialog('Edit message',`<form class="editor" data-form="edit-message" data-id="${safe(id)}"><textarea aria-label="Message text" name="body" rows="5" required maxlength="1500" autofocus>${safe(m.body)}</textarea>
+        <p class="form-note">Everyone in this conversation can tap Edited to see the original.</p>
+        <footer><button type="button" class="button secondary" data-action="close">Cancel</button><button class="button primary">Save edit</button></footer></form>`);
+      break;
+    }
+    case 'unsend-message':
+      if(confirm('Unsend this message for everyone? The chat will show who unsent it and when. Delivered notifications and saved copies may remain.'))perform(()=>reviseMessage('unsend-message',id));
+      break;
     case 'new-room':newGroup();break;
     case 'leave-room':{
       const room=groupChat(id);
@@ -1551,8 +1653,9 @@ document.addEventListener('click', async (event) => {
       break;
     case 'back-messages':
       mobileConversation = false;
+      if(!inbox().some(p=>p.id===activeContact))activeContact=inbox()[0]?.id;
       render();slide(-1);
-      app.querySelector('.contact.selected').focus();
+      app.querySelector('.contact.selected')?.focus();
       break;
     case 'notice': {
       const notice = reminders().find((item) => item.id === id);
@@ -1623,8 +1726,8 @@ document.addEventListener('submit', (event) => {
   if (type === 'login' || type === 'activate') {
     perform(async () => {
       await requestApi(type, { email: input('email'), code: input('code'), password: values.get('password'), name: input('name') });
-      if (!location.hash.startsWith('#messages/')) history.replaceState(null, '', location.pathname + location.search);
-      view = 'home';
+      if (!location.hash.startsWith('#messages/')&&location.hash!=='#info') history.replaceState(null, '', location.pathname + location.search);
+      view = route();
       await loadSession();
     }, form);
     return;
@@ -1656,6 +1759,7 @@ document.addEventListener('submit', (event) => {
     case 'calendar-export':
       perform(()=>downloadEvents(form,values.getAll('event')),form);
       break;
+    case 'edit-message':perform(()=>reviseMessage(type,id,input('body')),form);break;
     case 'create-room':
       perform(()=>switchRoom('create-room',null,{name:input('name'),members:values.getAll('members')}),form);
       break;
@@ -1727,7 +1831,7 @@ document.addEventListener('submit', (event) => {
 function patchChat(){
   const pane=app.querySelector('.message-history');
   if(!pane||!contacts().some(p=>p.id===activeContact)){
-    activeContact=contacts()[0]?.id;mobileConversation=false;render();return;
+    activeContact=inbox()[0]?.id;mobileConversation=false;render();return;
   }
   const fresh=document.createElement('template');
   fresh.innerHTML=messagesPage();
@@ -1795,7 +1899,7 @@ let startSwipe;
 app.addEventListener('touchstart',e=>{
   const t=e.touches[0];
   startSwipe=e.touches.length===1&&t.clientX>24&&t.clientX<innerWidth-24&&
-    e.target.closest('main')&&!e.target.closest('form,input,textarea,select,[contenteditable],.filters')?
+    e.target.closest('main')&&!e.target.closest('form,input,textarea,select,[contenteditable],.filters,.library-tabs')?
     {x:t.clientX,y:t.clientY,time:Date.now()}:null;
 },{passive:true});
 app.addEventListener('touchend',e=>{
@@ -1887,7 +1991,7 @@ async function refresh() {
     }
     if ((notebookUI||(!document.querySelector('dialog[open]')&&!editing)) && changed) {
       data = latest;
-      activeContact ??= contacts()[0]?.id;
+      activeContact ??= inbox()[0]?.id;
       render();
       if (latest.notifications.some((notice) => !previous.notifications.some((item) => item.id === notice.id))) {
         flash('You have an event reminder.');
